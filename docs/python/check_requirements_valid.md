@@ -5,9 +5,7 @@
 
 Checks requirements listed in the following sections of `pyproject.toml`:
 
-- `[project.dependencies]`, `[project.optional-dependencies]`, `[dependency-groups]`
-- `[tool.poetry.dependencies]`, `[tool.poetry.group.*.dependencies]`
-- `[tool.pdm.dev-dependencies]`
+- `[project]` dependencies, `[project.optional-dependencies]`, `[dependency-groups]`
 
 Details: <https://peps.python.org/pep-0440/#appendix-b-parsing-version-strings-with-regular-expressions>
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 # /// script
-# requires-python = ">=3.11"
+# requires-python = ">=3.12"
 # ///
 r"""Update dependencies in pyproject.toml to the currently installed versions.
 
@@ -29,8 +29,6 @@ __all__ = [
     "EXTRAS_GROUP",
     "NAME",
     "NAME_GROUP",
-    "POETRY_DEP",
-    "POETRY_DEP_GROUP",
     "PROJECT_DEP",
     "PROJECT_DEP_GROUP",
     "URI",
@@ -44,8 +42,6 @@ __all__ = [
     "RE_EXTRAS_GROUP",
     "RE_NAME",
     "RE_NAME_GROUP",
-    "RE_POETRY_DEP",
-    "RE_POETRY_DEP_GROUP",
     "RE_PROJECT_DEP",
     "RE_PROJECT_DEP_GROUP",
     "RE_URI",
@@ -186,29 +182,11 @@ assert is_dependency_pattern(RE_PROJECT_DEP_GROUP), (
     f"{RE_PROJECT_DEP_GROUP.groupindex=}."
 )
 
-RE_POETRY_DEP = re.compile(
-    rf"""(?x:
-        {NAME_GROUP}
-        (?:\s*=\s*)
-        (?:{{\s*version\s*=\s*)?   # deps of the form `black = {{version = ">=23.7.0", extras = ["d"]}}`
-        (?:['"]\s*>=\s*)
-        {VERSION_GROUP}
-    )"""
-)
-POETRY_DEP = RE_POETRY_DEP.pattern
-RE_POETRY_DEP_GROUP = re.compile(rf"""(?P<dependency>{POETRY_DEP})""")
-POETRY_DEP_GROUP = RE_POETRY_DEP_GROUP.pattern
-assert is_dependency_pattern(RE_POETRY_DEP_GROUP), (
-    f"{RE_PROJECT_DEP_GROUP.groupindex=}."
-)
-
 PATTERNS: dict[str, str] = {
     "EXTRAS": EXTRAS,
     "EXTRAS_GROUP": EXTRAS_GROUP,
     "NAME": NAME,
     "NAME_GROUP": NAME_GROUP,
-    "POETRY_DEP": POETRY_DEP,
-    "POETRY_DEP_GROUP": POETRY_DEP_GROUP,
     "PROJECT_DEP": PROJECT_DEP,
     "PROJECT_DEP_GROUP": PROJECT_DEP_GROUP,
     "URI": URI,
@@ -224,8 +202,6 @@ REGEXPS: dict[str, Pattern] = {
     "RE_EXTRAS_GROUP": RE_EXTRAS_GROUP,
     "RE_NAME": RE_NAME,
     "RE_NAME_GROUP": RE_NAME_GROUP,
-    "RE_POETRY_DEP": RE_POETRY_DEP,
-    "RE_POETRY_DEP_GROUP": RE_POETRY_DEP_GROUP,
     "RE_PROJECT_DEP": RE_PROJECT_DEP,
     "RE_PROJECT_DEP_GROUP": RE_PROJECT_DEP_GROUP,
     "RE_URI": RE_URI,
@@ -299,11 +275,19 @@ def check_file(
         print(f"Processing {fname!r}")
         print(f"Installed packages: {PKG_DICT}")
 
-    # update [project.dependencies] and [project.optional-dependencies]
-    pyproject = update_versions(pyproject, dependency_pattern=RE_PROJECT_DEP_GROUP)
-
-    # update [tool.poetry.dependencies] and [tool.poetry.group.<name>.dependencies]
-    pyproject = update_versions(pyproject, dependency_pattern=RE_POETRY_DEP_GROUP)
+    # Restrict updates to standard dependency tables, preserving tool configuration.
+    sections = []
+    for section in re.split(r"(?m)(?=^[ \t]*\[)", pyproject):
+        if re.match(
+            r"\s*\[\s*(?:project(?:\s*\.\s*optional-dependencies)?|dependency-groups)\s*\]",
+            section,
+        ):
+            sections.append(
+                update_versions(section, dependency_pattern=RE_PROJECT_DEP_GROUP)
+            )
+        else:
+            sections.append(section)
+    pyproject = "".join(sections)
 
     if pyproject != original_pyproject:
         violations += 1

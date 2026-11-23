@@ -29,36 +29,12 @@ import warnings
 from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from re import Pattern
-from typing import Any, Optional, Protocol
+from typing import Optional, Protocol
 
 from github import Github, RateLimitExceededException
 from github.Repository import Repository
 from packaging.requirements import InvalidRequirement, Requirement
 from packaging.utils import NormalizedName, canonicalize_name
-
-
-def _iter_poetry_group(group: dict[str, Any], /) -> Iterator[str]:
-    r"""Extracts the dependencies from a poetry group."""
-    for key, value in group.items():
-        if key == "python":
-            continue
-        match value:
-            case str(spec):
-                yield f"{key}{spec}"
-            case {"version": str(version)}:
-                yield f"{key}{version}"
-            case _:
-                yield key
-
-
-def _iter_dep_group(group: Iterable[str | dict[str, Any]], /) -> Iterator[str]:
-    """Iterate over the dependencies in a group.
-
-    Note: [dependency-groups] allows {include-group = "group"} entries that we need to skip
-    """
-    for dep in group:
-        if isinstance(dep, str):
-            yield dep
 
 
 def yield_deps(pyproject: dict, pattern: str | Pattern = "", /) -> Iterator[str]:
@@ -71,7 +47,6 @@ def yield_deps(pyproject: dict, pattern: str | Pattern = "", /) -> Iterator[str]
             Applies to `[project.optional-dependencies]`.
             Pass impossible regex `(?!)` to not match any group.
     """
-    # TODO: Add consistency check if multiple sections are realized
     regex = re.compile(pattern)
 
     # parse [project.dependencies]
@@ -83,10 +58,6 @@ def yield_deps(pyproject: dict, pattern: str | Pattern = "", /) -> Iterator[str]
         if regex.match(key):
             yield from optional_group
 
-    # parse [tool.poetry.dependencies]
-    poetry_deps = pyproject.get("tool", {}).get("poetry", {}).get("dependencies", {})
-    yield from _iter_poetry_group(poetry_deps)
-
 
 def yield_dev_deps(pyproject: dict, pattern: str | Pattern = "", /) -> Iterator[str]:
     r"""Yield the development dependencies from the pyproject.toml file.
@@ -96,10 +67,7 @@ def yield_dev_deps(pyproject: dict, pattern: str | Pattern = "", /) -> Iterator[
         pattern (str, optional):
             A regular expression pattern to match the group names.
 
-    Extracts the dependencies from the following sections:
-    - `dependency-groups`
-    - `tool.pdm.dev-dependencies`
-    - `tool.poetry.group.*.dependencies`
+    Extracts dependencies from `[dependency-groups]`.
     """
     regex = re.compile(pattern)
 
@@ -107,20 +75,9 @@ def yield_dev_deps(pyproject: dict, pattern: str | Pattern = "", /) -> Iterator[
     dev_deps = pyproject.get("dependency-groups", {})
     for key, dep_group in dev_deps.items():
         if regex.match(key):
-            yield from _iter_dep_group(dep_group)
-
-    # parse [tool.pdm.dev-dependencies]
-    pdm_deps = pyproject.get("tool", {}).get("pdm", {}).get("dev-dependencies", {})
-    for key, pdm_group in pdm_deps.items():
-        if regex.match(key):
-            yield from pdm_group
-
-    # parse [tool.poetry.group.*.dependencies]
-    poetry_groups = pyproject.get("tool", {}).get("poetry", {}).get("group", {})
-    for key, poetry_group in poetry_groups.items():
-        if regex.match(key):
-            poetry_deps = poetry_group.get("dependencies", {})
-            yield from _iter_poetry_group(poetry_deps)
+            # Skip include directives such as {include-group = "lint"}; only
+            # strings are requirement specifiers. Includes are not expanded here.
+            yield from (dep for dep in dep_group if isinstance(dep, str))
 
 
 def get_requirements_from_pyproject(

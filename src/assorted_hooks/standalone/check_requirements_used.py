@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 # /// script
-# requires-python = ">=3.11"
+# requires-python = ">=3.12"
 # ///
 # NOTE: illogical type hint in stdlib, maybe open issue.
 # https://github.com/python/cpython/blob/608927b01447b110de5094271fbc4d49c60130b0/Lib/importlib/metadata/__init__.py#L933-L947C29
@@ -71,8 +71,8 @@ import sys
 import tomllib
 import warnings
 from ast import Import, ImportFrom
-from collections import defaultdict
-from collections.abc import Iterable, Iterator, Sequence, Set as AbstractSet
+from collections import defaultdict, deque
+from collections.abc import Iterable, Iterator, Mapping, Sequence, Set as AbstractSet
 from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import dataclass, field
 from functools import cache
@@ -99,10 +99,14 @@ def canonicalize(name: str, /) -> CanonicalName:
     return cast("CanonicalName", normalized)
 
 
-def get_packages() -> dict[ImportName, frozenset[PypiName]]:
+def get_packages(
+    packages: Mapping[str, Sequence[str]] | None = None,
+) -> dict[ImportName, frozenset[PypiName]]:
     r"""Get the mapping of module names to their pip-package names."""
+    if packages is None:
+        packages = metadata.packages_distributions()
     d: dict[ImportName, frozenset[PypiName]] = {}
-    for key, vals in metadata.packages_distributions().items():
+    for key, vals in packages.items():
         if not vals:
             raise ValueError(f"Found empty list of distributions for {key!r}.")
 
@@ -112,10 +116,14 @@ def get_packages() -> dict[ImportName, frozenset[PypiName]]:
     return d
 
 
-def get_packages_inverse() -> dict[PypiName, frozenset[ImportName]]:
+def get_packages_inverse(
+    packages: Mapping[str, Sequence[str]] | None = None,
+) -> dict[PypiName, frozenset[ImportName]]:
     r"""Get the mapping of pip-package names to their module names."""
+    if packages is None:
+        packages = metadata.packages_distributions()
     d: dict[PypiName, set[ImportName]] = defaultdict(set)
-    for key, vals in metadata.packages_distributions().items():
+    for key, vals in packages.items():
         canonical_key = cast("ImportName", canonicalize(key))
         for val in vals:
             canonical_value = cast("PypiName", canonicalize(val))
@@ -178,39 +186,20 @@ STDLIB_MODULES: frozenset[CanonicalName] = frozenset(
     map(canonicalize, sys.stdlib_module_names)
 )
 r"""A set of all standard library modules."""
-PYPI_NAMES: dict[ImportName, frozenset[PypiName]] = get_packages()
+# Share one metadata scan while retaining all aliases in the inverse mapping.
+_PACKAGE_DISTRIBUTIONS = metadata.packages_distributions()
+PYPI_NAMES: dict[ImportName, frozenset[PypiName]] = get_packages(_PACKAGE_DISTRIBUTIONS)
 r"""A dictionary that maps module names to their pip-package names."""
-IMPORT_NAMES: dict[PypiName, frozenset[ImportName]] = get_packages_inverse()
+IMPORT_NAMES: dict[PypiName, frozenset[ImportName]] = get_packages_inverse(
+    _PACKAGE_DISTRIBUTIONS
+)
 r"""A dictionary that maps pip-package names to their module names."""
+del _PACKAGE_DISTRIBUTIONS
 SILENT: bool = True
 r"""Global flag to suppress output."""
 DEBUG: bool = False
 r"""Global flag to print debug information."""
 # endregion constants ------------------------------------------------------------------
-
-
-def _iter_poetry_group(group: dict[str, Any], /) -> Iterator[str]:
-    r"""Extracts the dependencies from a poetry group."""
-    for key, value in group.items():
-        if key == "python":
-            continue
-        match value:
-            case str(spec):
-                yield f"{key}{spec}"
-            case {"version": str(version)}:
-                yield f"{key}{version}"
-            case _:
-                yield key
-
-
-def _iter_dep_group(group: Iterable[str | dict[str, Any]], /) -> Iterator[str]:
-    """Iterate over the dependencies in a group.
-
-    Note: [dependency-groups] allows {include-group = "group"} entries that we need to skip
-    """
-    for dep in group:
-        if isinstance(dep, str):
-            yield dep
 
 
 def yield_deps(pyproject: dict, pattern: str | Pattern = "", /) -> Iterator[str]:
@@ -223,7 +212,6 @@ def yield_deps(pyproject: dict, pattern: str | Pattern = "", /) -> Iterator[str]
             Applies to `[project.optional-dependencies]`.
             Pass impossible regex `(?!)` to not match any group.
     """
-    # TODO: Add consistency check if multiple sections are realized
     regex = re.compile(pattern)
 
     # parse [project.dependencies]
@@ -235,10 +223,6 @@ def yield_deps(pyproject: dict, pattern: str | Pattern = "", /) -> Iterator[str]
         if regex.match(key):
             yield from optional_group
 
-    # parse [tool.poetry.dependencies]
-    poetry_deps = pyproject.get("tool", {}).get("poetry", {}).get("dependencies", {})
-    yield from _iter_poetry_group(poetry_deps)
-
 
 def yield_dev_deps(pyproject: dict, pattern: str | Pattern = "", /) -> Iterator[str]:
     r"""Yield the development dependencies from the pyproject.toml file.
@@ -248,10 +232,7 @@ def yield_dev_deps(pyproject: dict, pattern: str | Pattern = "", /) -> Iterator[
         pattern (str, optional):
             A regular expression pattern to match the group names.
 
-    Extracts the dependencies from the following sections:
-    - `dependency-groups`
-    - `tool.pdm.dev-dependencies`
-    - `tool.poetry.group.*.dependencies`
+    Extracts dependencies from `[dependency-groups]`.
     """
     regex = re.compile(pattern)
 
@@ -259,20 +240,9 @@ def yield_dev_deps(pyproject: dict, pattern: str | Pattern = "", /) -> Iterator[
     dev_deps = pyproject.get("dependency-groups", {})
     for key, dep_group in dev_deps.items():
         if regex.match(key):
-            yield from _iter_dep_group(dep_group)
-
-    # parse [tool.pdm.dev-dependencies]
-    pdm_deps = pyproject.get("tool", {}).get("pdm", {}).get("dev-dependencies", {})
-    for key, pdm_group in pdm_deps.items():
-        if regex.match(key):
-            yield from pdm_group
-
-    # parse [tool.poetry.group.*.dependencies]
-    poetry_groups = pyproject.get("tool", {}).get("poetry", {}).get("group", {})
-    for key, poetry_group in poetry_groups.items():
-        if regex.match(key):
-            poetry_deps = poetry_group.get("dependencies", {})
-            yield from _iter_poetry_group(poetry_deps)
+            # Skip include directives such as {include-group = "lint"}; only
+            # strings are requirement specifiers. Includes are not expanded here.
+            yield from (dep for dep in dep_group if isinstance(dep, str))
 
 
 def get_requirements_from_pyproject(
@@ -341,12 +311,19 @@ def get_dev_requirements_from_pyproject(
 
 def yield_imports(tree: ast.AST, /) -> Iterator[str]:
     r"""Yield all imports from the tree."""
-    for node in ast.walk(tree):
-        match node:
+    queue = deque([tree])
+    while queue:
+        match node := queue.popleft():
             case Import(names=aliases):
                 yield from (alias.name for alias in aliases)
             case ImportFrom(level=0, module=str(module)):
                 yield module
+            case ast.expr() | ast.pattern() | ast.arguments():
+                # Imports cannot occur in expressions, patterns, or signatures.
+                pass
+            case _:
+                # Traverse unfamiliar containers too, preserving ast.walk order.
+                queue.extend(ast.iter_child_nodes(node))
 
 
 @cache
@@ -454,7 +431,7 @@ class GroupedRequirements:
                 continue
 
             try:
-                req_path = get_requirement_origin(req)
+                req_path = get_requirement_origin(req.name)
             except ModuleNotFoundError:
                 third_party_deps.add(req)
             else:
@@ -503,7 +480,7 @@ class GroupedRequirements:
                 continue
 
             try:
-                module_dir = get_requirement_origin(req)
+                module_dir = get_requirement_origin(req.name)
             except ModuleNotFoundError:
                 third_party_deps.add(req)
             else:
@@ -534,30 +511,11 @@ class GroupedRequirements:
 
 def get_name_pyproject(config: dict, /) -> str:
     r"""Get the name of the project from pyproject.toml."""
-    try:
-        project_name = config["project"]["name"]
-    except KeyError:
-        project_name = NotImplemented
-    try:
-        poetry_name = config["tool"]["poetry"]["name"]
-    except KeyError:
-        poetry_name = NotImplemented
-
-    match project_name, poetry_name:
-        case str(a), str(b):
-            if a != b:
-                raise ValueError(
-                    "Found inconsistent project names in [project] and [tool.poetry]."
-                    f"\n [project]     is missing: {a}, "
-                    f"\n [tool.poetry] is missing: {b}."
-                )
-            return a
-        case str(a), _:
-            return a
-        case _, str(b):
-            return b
+    match config.get("project", {}).get("name"):
+        case str(name):
+            return name
         case _:
-            raise ValueError("No project name found in [project] or [tool.poetry].")
+            raise ValueError("No project name found in [project].")
 
 
 def detect_dependencies(
