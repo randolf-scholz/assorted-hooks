@@ -105,7 +105,10 @@ class Foo:
 def test_fix_dunder_positional_only() -> None:
     lines = text.splitlines(keepends=True)
     tree = ast.parse(text)
+    original_tree = ast.dump(tree, include_attributes=True)
     nodes = list(yield_functions(tree))
     patched_lines = fix_dunder_positional_only(lines, nodes)
     expected_lines = expected.splitlines(keepends=True)
     assert patched_lines == expected_lines
+    assert lines == text.splitlines(keepends=True)
+    assert ast.dump(tree, include_attributes=True) == original_tree

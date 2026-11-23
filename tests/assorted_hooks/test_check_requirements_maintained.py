@@ -36,11 +36,15 @@ def test_get_pypi_json_errors(status: int, message: str) -> None:
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("packages", [[], ["example", "other"]])
+@pytest.mark.parametrize(
+    "packages", [[], ["example", "other"], ["example", "example", "other"]]
+)
+@pytest.mark.parametrize("as_iterator", [True, False])
 def test_get_all_pypi_json(
-    packages: list[str], monkeypatch: pytest.MonkeyPatch
+    packages: list[str], monkeypatch: pytest.MonkeyPatch, *, as_iterator: bool
 ) -> None:
     clients: list[httpx2.AsyncClient] = []
+    requested: list[str] = []
 
     def handler(request: httpx2.Request) -> httpx2.Response:
         assert request.extensions["timeout"] == {
@@ -52,6 +56,7 @@ def test_get_all_pypi_json(
         if request.url.path.endswith("/json"):
             return httpx2.Response(302, headers={"Location": "metadata"})
         pkg = request.url.path.split("/")[2]
+        requested.append(pkg)
         return httpx2.Response(200, json={"info": {"name": pkg}})
 
     client_factory = partial(
@@ -64,8 +69,9 @@ def test_get_all_pypi_json(
         return client
 
     monkeypatch.setattr(httpx2, "AsyncClient", create_client)
-    result = asyncio.run(get_all_pypi_json(packages))
+    result = asyncio.run(get_all_pypi_json(iter(packages) if as_iterator else packages))
 
     assert result == {pkg: {"info": {"name": pkg}} for pkg in packages}
     assert len(clients) == 1
     assert clients[0].is_closed
+    assert sorted(requested) == sorted(set(packages))

@@ -8,6 +8,7 @@ __all__ = [
 ]
 
 import argparse
+import os
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -24,18 +25,19 @@ def check_tests_mirror_source(
     src_dir = Path(src_dir)
     tests_dir = Path(tests_dir)
 
-    if not (src_dir.exists() and src_dir.is_dir()):
+    if not src_dir.is_dir():
         raise FileNotFoundError(f"Source directory {src_dir} does not exist.")
-    if not (tests_dir.exists() and tests_dir.is_dir()):
+    if not tests_dir.is_dir():
         raise FileNotFoundError(f"Tests directory {tests_dir} does not exist.")
 
     # Step 1: Check that for every directory in src_dir, there is a corresponding directory in tests_dir.
-    for src_subdir in src_dir.rglob("*"):
-        # skip private/hidden directories
-        if src_subdir.name.startswith("_") or src_subdir.name.startswith("."):
-            continue
-        if src_subdir.is_dir():
-            relative_path = src_subdir.relative_to(src_dir)
+    # os.walk separates directories from files without a stat call for every file.
+    for parent, directories, _ in os.walk(src_dir):
+        for name in directories:
+            # skip private/hidden directory names without pruning their descendants
+            if name.startswith(("_", ".")):
+                continue
+            relative_path = (Path(parent) / name).relative_to(src_dir)
             corresponding_tests_dir = tests_dir / relative_path
             if not corresponding_tests_dir.exists():
                 violations += 1
@@ -48,11 +50,12 @@ def check_tests_mirror_source(
     # Step 2: Check that there are no extra directories in tests_dir that are not in src_dir.
     #   Note: This only applies to We only consider directories of the form "tests/package_name/**/dir" for which
     #      src/package_name/ exists.
-    for tests_subdir in tests_dir.rglob("*"):
-        # skip private/hidden directories
-        if tests_subdir.name.startswith("_") or tests_subdir.name.startswith("."):
-            continue
-        if tests_subdir.is_dir():
+    for parent, directories, _ in os.walk(tests_dir):
+        for name in directories:
+            # skip private/hidden directory names without pruning their descendants
+            if name.startswith(("_", ".")):
+                continue
+            tests_subdir = Path(parent) / name
             # strip the tests_dir prefix from the path
             relative_path = tests_subdir.relative_to(tests_dir)
             # check if it corresponds to the form "tests/package_name/**/dir"

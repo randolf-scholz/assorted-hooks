@@ -1,6 +1,8 @@
 #!/usr/bin/env python
 r"""Disallow mixed positional and keyword arguments in function-defs."""
 
+from collections import defaultdict
+
 __all__ = [
     # Functions
     "check_file",
@@ -304,13 +306,11 @@ def check_no_hints_overload_implementation(
     namespace_and_funcs: list[tuple[tuple[str, ...], Func]] = list(
         yield_namespace_and_funcs(tree)
     )
-    namespaces = {namespace for namespace, _ in namespace_and_funcs}
 
-    # group by namespace, collect values in list
-    grouped_funcs = {
-        namespace: [func for name, func in namespace_and_funcs if name == namespace]
-        for namespace in namespaces
-    }
+    # Retain namespace iteration order while grouping functions in one pass.
+    grouped_funcs = defaultdict[tuple[str, ...], list[Func]](list)
+    for namespace, func in namespace_and_funcs:
+        grouped_funcs[namespace].append(func)
 
     for funcs in grouped_funcs.values():
         # NOTE: we assume overloads are defined before implementations.

@@ -29,7 +29,7 @@ import ast
 import logging
 import sys
 from collections.abc import Collection, Sequence
-from copy import deepcopy
+from copy import copy
 from functools import partial
 from pathlib import Path
 
@@ -58,18 +58,19 @@ r"""Dunder methods that should not be fixed."""
 
 
 def fix_dunder_positional_only(lines: list[str], nodes: list[Func], /) -> list[str]:
-    patched_lines = deepcopy(lines)
+    patched_lines = lines.copy()
 
     for fn in sorted(
         nodes,
         key=lambda n: (n.lineno, n.col_offset),
         reverse=True,
     ):
-        new_fn = deepcopy(fn)
+        # Only the argument lists change; annotations and function bodies are untouched.
+        new_args = copy(fn.args)
         num = len(fn.args.args) - len(fn.args.defaults)
-        new_fn.args.posonlyargs = fn.args.posonlyargs + fn.args.args[:num]
-        new_fn.args.args = fn.args.args[num:]
-        patched_lines = patch_node(patched_lines, fn.args, new_fn.args)
+        new_args.posonlyargs = fn.args.posonlyargs + fn.args.args[:num]
+        new_args.args = fn.args.args[num:]
+        patched_lines = patch_node(patched_lines, fn.args, new_args)
     return patched_lines
 
 
@@ -173,7 +174,7 @@ def check_file(
             fixable_dunders.append(node)
 
     if fix and fixable_dunders:
-        original = Path(filename).read_text(encoding="utf-8").splitlines(keepends=True)
+        original = text.splitlines(keepends=True)
         new_lines = fix_dunder_positional_only(original, fixable_dunders)
         # write back
         with open(filename, "w", encoding="utf8") as f:

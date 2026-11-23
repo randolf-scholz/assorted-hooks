@@ -161,11 +161,16 @@ def check_file(
     fname = str(path)
     text = path.read_text(encoding="utf8")
     pattern = re.compile(rf"{prefix}{ISSUE_REGEX.pattern}")
+    states: dict[tuple[str, str, int], bool] = {}
 
     for issue in find_issues(text, pattern=pattern):
         if ignore_comments and issue.comment is not None:
             continue
-        if is_closed_issue(issue, git=git):
+        # Reuse state for repeated references, including comments on the same issue.
+        key = (issue.org, issue.repo, issue.number)
+        if key not in states:
+            states[key] = is_closed_issue(issue, git=git)
+        if states[key]:
             violations += 1
             print(f"{fname}:{issue.line}:{issue.col}: Issue {issue.url} is resolved.")
 
