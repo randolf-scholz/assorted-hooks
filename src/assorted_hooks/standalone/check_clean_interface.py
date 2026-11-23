@@ -52,6 +52,7 @@ import logging
 import os
 import sys
 from ast import AST, AnnAssign, Assign, Call, Import, ImportFrom, Name
+from collections import deque
 from collections.abc import Iterable, Sequence
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -159,16 +160,43 @@ def is_module(module: Path | ModuleType, /) -> bool:
     return not is_package(module)
 
 
+def _get_ast_names(
+    tree: AST,
+    /,
+    *,
+    imports: bool = False,
+    type_variables: bool = False,
+    type_aliases: bool = False,
+) -> set[str]:
+    r"""Collect names for the requested AST-based interface exclusions."""
+    names: set[str] = set()
+    queue = deque([tree])
+    while queue:
+        match node := queue.popleft():
+            case Import(names=aliases) | ImportFrom(names=aliases) if imports:
+                names.update(alias.asname or alias.name for alias in aliases)
+            case Assign(
+                targets=[Name(id=name)],
+                value=Call(func=Name(id="TypeVar" | "ParamSpec" | "TypeVarTuple")),
+            ) if type_variables:
+                names.add(name)
+            case (
+                AnnAssign(target=Name(id=name), annotation=Name(id="TypeAlias"))
+                | ast.TypeAlias(name=Name(id=name))
+            ) if type_aliases:
+                names.add(name)
+            case ast.expr() | ast.pattern() | ast.arguments() | ast.type_param():
+                # Expressions and signatures cannot contain these declarations.
+                pass
+            case _:
+                # Traverse unfamiliar containers too, preserving ast.walk order.
+                queue.extend(ast.iter_child_nodes(node))
+    return names
+
+
 def get_imported_names(tree: AST, /) -> set[str]:
     r"""Get all imports from AST."""
-    imported_symbols: set[str] = set()
-
-    for node in ast.walk(tree):
-        match node:
-            case Import(names=imports) | ImportFrom(names=imports):
-                imported_symbols.update(alias.asname or alias.name for alias in imports)
-
-    return imported_symbols
+    return _get_ast_names(tree, imports=True)
 
 
 def get_imported_submodules(pkg: ModuleType, /) -> set[str]:
@@ -195,17 +223,7 @@ def get_type_variables(tree: AST, /) -> set[str]:
 
     Example: If `U = TypeVar("U", **options)`, then `U` is a type variable.
     """
-    type_variables: set[str] = set()
-
-    for node in ast.walk(tree):
-        match node:
-            case Assign(
-                targets=[Name(id=name)],
-                value=Call(func=Name(id="TypeVar" | "ParamSpec" | "TypeVarTuple")),
-            ):
-                type_variables.add(name)
-
-    return type_variables
+    return _get_ast_names(tree, type_variables=True)
 
 
 def get_type_aliases(tree: AST, /) -> set[str]:
@@ -215,16 +233,7 @@ def get_type_aliases(tree: AST, /) -> set[str]:
         - `PathLike: TypeAlias = str | Path` (pre 3.12)
         - `type PathLike = str | Path` (post 3.12)
     """
-    type_aliases: set[str] = set()
-
-    for node in ast.walk(tree):
-        match node:
-            case AnnAssign(target=Name(id=name), annotation=Name(id="TypeAlias")):
-                type_aliases.add(name)
-            case ast.TypeAlias(name=Name(id=name)):
-                type_aliases.add(name)
-
-    return type_aliases
+    return _get_ast_names(tree, type_aliases=True)
 
 
 def get_python_files(
@@ -298,17 +307,10 @@ def check_module(
     ignore_type_variables: bool,
 ) -> int:
     r"""Check a single module."""
-    # create logger with custom formatting
     if pkg.__file__ is None:
         raise ImportError(f"{pkg=} has no __file__ ?!?!")
 
     path = Path(pkg.__file__).relative_to(Path.cwd())
-    logger = logging.getLogger().getChild(f"{path!s}:0")
-    formatter = logging.Formatter(fmt="%(name)s %(message)s", style="%")
-    handler = logging.StreamHandler()
-    handler.setFormatter(formatter)
-    logger.addHandler(handler)
-    logger.propagate = False  # don't propagate to root logger
 
     # consistency check
     if set(vars(pkg)) ^ set(dir(pkg)):
@@ -324,20 +326,22 @@ def check_module(
     exported_vars: set[str] = set(vars(pkg))
     excluded_vars: set[str] = set()
 
-    # remove excluded names
-    text = path.read_text(encoding="utf8")
-    tree = ast.parse(text)
-
-    if ignore_imported_variables_module and is_module(pkg):
-        excluded_vars |= get_imported_names(tree)
-    if ignore_imported_variables_package and is_package(pkg):
-        excluded_vars |= get_imported_names(tree)
+    # Runtime __all__ remains authoritative; AST inspection only supplies exclusions.
+    ignore_imports = (
+        ignore_imported_variables_package
+        if is_package(pkg)
+        else ignore_imported_variables_module
+    )
+    if ignore_imports or ignore_type_variables or ignore_type_aliases:
+        tree = ast.parse(path.read_text(encoding="utf8"))
+        excluded_vars |= _get_ast_names(
+            tree,
+            imports=ignore_imports,
+            type_variables=ignore_type_variables,
+            type_aliases=ignore_type_aliases,
+        )
     if ignore_imported_submodules:
         excluded_vars |= get_imported_submodules(pkg)
-    if ignore_type_variables:
-        excluded_vars |= get_type_variables(tree)
-    if ignore_type_aliases:
-        excluded_vars |= get_type_aliases(tree)
     if ignore_private_variables:
         excluded_vars |= {key for key in exported_vars if is_private_var(key)}
     if ignore_dunder_variables:
