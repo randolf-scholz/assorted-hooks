@@ -205,9 +205,9 @@ def is_future_import(node: AST, /) -> TypeGuard[Import | ImportFrom]:
 def is_literal_list(node: object, /) -> TypeGuard[List]:
     r"""Check whether node is a literal list of strings."""
     match node:
-        case List(elts=items):
+        case List(elts=elts):
             return all(
-                isinstance(e, Constant) and isinstance(e.value, str) for e in items
+                isinstance(e, Constant) and isinstance(e.value, str) for e in elts
             )
         case _:
             return False
@@ -219,20 +219,18 @@ def is_function_def(node: AST, /) -> TypeGuard[Func]:
 
 
 def is_overload(node: AST, /) -> bool:
-    r"""True if the return node is a function definition."""
-    match node:
-        case FunctionDef(decorator_list=decos) | AsyncFunctionDef(decorator_list=decos):
-            return any(
-                isinstance(deco, Name) and deco.id == "overload" for deco in decos
-            )
-        case _:
-            return False
+    r"""Check whether a function has an overload decorator."""
+    return is_function_def(node) and any(
+        isinstance(deco, Name) and deco.id == "overload" for deco in node.decorator_list
+    )
 
 
 def is_staticmethod(node: Func, /) -> bool:
-    r"""Checks if the func is a staticmethod."""
-    decorators = (d for d in node.decorator_list if isinstance(d, Name))
-    return "staticmethod" in [d.id for d in decorators]
+    r"""Check whether a function has a staticmethod decorator."""
+    return any(
+        isinstance(deco, Name) and deco.id == "staticmethod"
+        for deco in node.decorator_list
+    )
 
 
 def is_abstractmethod(node: AST, /) -> TypeGuard[FunctionDef]:
