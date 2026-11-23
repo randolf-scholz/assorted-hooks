@@ -25,7 +25,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from assorted_hooks.utils import get_path_relative_to_git_root, get_python_files
+from assorted_hooks.utils import get_git_root, get_python_files
 
 from .ast_utils import get_imported_symbols, yield_imported_attributes
 
@@ -54,10 +54,17 @@ def check_direct_imports(tree: ast.AST, fname: str, /, *, debug: bool = False) -
     return violations
 
 
-def check_file(filepath: str | Path, /, *, debug: bool = False) -> int:
+def check_file(
+    filepath: str | Path,
+    /,
+    *,
+    filename: str | None = None,
+    debug: bool = False,
+) -> int:
     r"""Finds shadowed attributes in a file."""
     path = Path(filepath)
-    filename = str(get_path_relative_to_git_root(path))
+    if filename is None:
+        filename = str(path)
 
     text = path.read_text(encoding="utf8")
     tree = ast.parse(text, filename=filename)
@@ -89,15 +96,18 @@ def main(argv: Sequence[str] | None = None) -> None:
         logging.basicConfig(stream=sys.stdout, level=logging.DEBUG)
         __logger__.debug("args: %s", vars(args))
 
-    # find all files
-    files: list[Path] = get_python_files(args.files)
+    git_root = get_git_root()
 
     # apply script to all files
     violations = 0
-    for file in files:
+    for file in get_python_files(args.files):
         __logger__.debug('Checking "%s:0"', file)
         try:
-            violations += check_file(file, debug=args.debug)
+            violations += check_file(
+                file,
+                debug=args.debug,
+                filename=str(file.relative_to(git_root)),
+            )
         except Exception as exc:
             raise RuntimeError(f"{file!s}: Checking file failed!") from exc
 

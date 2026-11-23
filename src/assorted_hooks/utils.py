@@ -7,6 +7,7 @@ __all__ = [
     "FileCheck",
     # Functions
     "get_canonical_names",
+    "get_git_root",
     "get_dev_requirements_from_pyproject",
     "get_path_relative_to_cwd",
     "get_path_relative_to_git_root",
@@ -274,16 +275,21 @@ def get_path_relative_to_cwd(path: Path, /) -> Path:
     return path
 
 
+def get_git_root() -> Path:
+    r"""Get the root of the current Git repository."""
+    output = subprocess.check_output(
+        ["/usr/bin/git", "rev-parse", "--show-toplevel"], text=True
+    )
+    return Path(output.strip())
+
+
 def get_path_relative_to_git_root(path: Path, /) -> Path:
     r"""Get the relative path to the git root directory.
 
     Raises:
         ValueError: If the path is not inside the git repository.
     """
-    output = subprocess.check_output(
-        ["/usr/bin/git", "rev-parse", "--show-toplevel"], text=True
-    )
-    git_root = Path(output.strip())
+    git_root = get_git_root()
     if not path.is_relative_to(git_root):
         raise ValueError(f"Path {path!r} is not inside the git repository!")
     return path.relative_to(git_root)

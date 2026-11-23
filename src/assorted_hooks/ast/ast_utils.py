@@ -75,6 +75,7 @@ from ast import (
     Name,
     Subscript,
 )
+from collections import deque
 from collections.abc import Iterator
 from dataclasses import KW_ONLY, dataclass, field
 from enum import StrEnum
@@ -127,7 +128,11 @@ def get_imported_symbols(tree: AST, /) -> dict[str, str]:
     """
     imported_symbols = {}
 
-    for node in ast.walk(tree):
+    # Imports can occur inside compound statements, but never in expressions or
+    # patterns. Keep breadth-first order so repeated aliases resolve as before.
+    queue = deque([tree])
+    while queue:
+        node = queue.popleft()
         match node:
             case Import(names=names):
                 for alias in names:
@@ -136,6 +141,10 @@ def get_imported_symbols(tree: AST, /) -> dict[str, str]:
                 for alias in names:
                     full_name = f"{module}.{alias.name}"
                     imported_symbols[alias.asname or alias.name] = full_name
+            case ast.expr() | ast.pattern():
+                continue
+            case _:
+                queue.extend(ast.iter_child_nodes(node))
 
     return imported_symbols
 
@@ -363,9 +372,22 @@ def yield_dunder_all(tree: Module, /) -> Iterator[Assign | AnnAssign | AugAssign
 def yield_imported_attributes(tree: AST, /) -> Iterator[tuple[Attribute, Name, str]]:
     r"""Finds attributes that can be replaced by directly imported symbols."""
     imported_symbols = get_imported_symbols(tree)
+    if not imported_symbols:
+        return
 
-    for node in yield_pure_attributes(tree):
-        if node.attr in imported_symbols:
+    # Preserve source traversal order without recursive visitor/generator overhead.
+    stack = [tree]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, MatchValue) and isinstance(node.value, Attribute):
+            continue
+        if not isinstance(node, Attribute):
+            stack.extend(reversed(list(ast.iter_child_nodes(node))))
+            continue
+
+        # Like AttributeVisitor, only inspect the outermost attribute, including
+        # skipping attributes whose value contains a call or subscript.
+        if node.attr in imported_symbols and is_pure_attribute(node):
             parent, string = get_full_name_and_parent(node)
 
             head, tail = string.split(".", maxsplit=1)
