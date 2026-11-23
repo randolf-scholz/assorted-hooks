@@ -39,6 +39,7 @@ from ast import (
     Subscript,
     Tuple,
 )
+from collections.abc import Sequence
 from pathlib import Path
 
 from assorted_hooks.utils import get_python_files
@@ -389,7 +390,7 @@ def check_file(filepath: str | Path, /, *, options: argparse.Namespace) -> int:
     return violations
 
 
-def main() -> None:
+def main(argv: Sequence[str] | None = None) -> None:
     r"""Main program."""
     parser = argparse.ArgumentParser(
         description="Check for disallowing positional_or_keyword arguments.",
@@ -483,7 +484,7 @@ def main() -> None:
         default=False,
         help="Print debug information.",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     if args.debug:
         logging.basicConfig(stream=sys.stdout, level=logging.DEBUG)

@@ -22,7 +22,7 @@ import getpass
 import logging
 import re
 import sys
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -172,7 +172,7 @@ def check_file(
     return violations
 
 
-def main() -> None:
+def main(argv: Sequence[str] | None = None) -> None:
     r"""Check if issues are closed."""
     parser = argparse.ArgumentParser(
         description="Check if referenced issues are closed.",
@@ -208,7 +208,7 @@ def main() -> None:
         default=False,
         help="Print debug information.",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     if args.debug:
         logging.basicConfig(stream=sys.stdout, level=logging.DEBUG)

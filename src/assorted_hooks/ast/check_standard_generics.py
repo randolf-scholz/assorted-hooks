@@ -17,6 +17,7 @@ import logging
 import sys
 import typing
 from collections import abc
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Final
 
@@ -113,7 +114,7 @@ def check_file(filepath: str | Path, /) -> int:
     return violations
 
 
-def main() -> None:
+def main(argv: Sequence[str] | None = None) -> None:
     r"""Main program."""
     parser = argparse.ArgumentParser(
         description="Use standard generics (PEP-585): typing.Sequence -> abc.Sequence, typing.List -> list.",
@@ -137,7 +138,7 @@ def main() -> None:
         default=False,
         help="Print debug information.",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     if args.debug:
         logging.basicConfig(stream=sys.stdout, level=logging.DEBUG)

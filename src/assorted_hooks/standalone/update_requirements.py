@@ -70,6 +70,7 @@ __all__ = [
 import argparse
 import logging
 import re
+from collections.abc import Sequence
 from importlib.metadata import distributions
 from pathlib import Path
 from re import Pattern
@@ -313,7 +314,7 @@ def check_file(
     return violations
 
 
-def main() -> None:
+def main(argv: Sequence[str] | None = None) -> None:
     r"""Run the script."""
     parser = argparse.ArgumentParser(
         description="Updates the pyproject.toml dependencies to the currently installed versions.",
@@ -338,7 +339,7 @@ def main() -> None:
         default=False,
         help="Print debug information.",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     if args.debug:
         logging.basicConfig(level=logging.DEBUG)

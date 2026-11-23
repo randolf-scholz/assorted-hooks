@@ -242,7 +242,7 @@ def check_file(filename: str, /, **opts: Any) -> int:
     return check_pyproject(pyproject, **opts)
 
 
-def main() -> None:
+def main(argv: Sequence[str] | None = None) -> None:
     r"""Run the main script."""
     parser = argparse.ArgumentParser(
         description="Checks for unmaintained dependencies.",
@@ -282,7 +282,7 @@ def main() -> None:
         default=False,
         help="Print debug information.",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     try:
         violations = check_file(

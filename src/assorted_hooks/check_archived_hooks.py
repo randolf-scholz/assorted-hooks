@@ -11,6 +11,7 @@ __all__ = [
 ]
 
 import argparse
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Final
 
@@ -52,7 +53,7 @@ def check_file(filepath: str | Path, /) -> int:
     return violations
 
 
-def main() -> None:
+def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         description="Checks for unmaintained dependencies.",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
@@ -64,7 +65,7 @@ def main() -> None:
         type=str,
         help="The path to the pre-commit config file.",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     try:
         violations = check_file(args.pre_commit_file)

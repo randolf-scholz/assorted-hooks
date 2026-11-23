@@ -22,6 +22,7 @@ import argparse
 import ast
 import logging
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 from assorted_hooks.utils import get_path_relative_to_git_root, get_python_files
@@ -64,7 +65,7 @@ def check_file(filepath: str | Path, /, *, debug: bool = False) -> int:
     return check_direct_imports(tree, filename, debug=debug)
 
 
-def main() -> None:
+def main(argv: Sequence[str] | None = None) -> None:
     r"""Main function."""
     parser = argparse.ArgumentParser(
         description="Checks that Bar is used instead of foo.Bar if both foo and Bar are imported.",
@@ -82,7 +83,7 @@ def main() -> None:
         default=False,
         help="Print debug information.",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     if args.debug:
         logging.basicConfig(stream=sys.stdout, level=logging.DEBUG)

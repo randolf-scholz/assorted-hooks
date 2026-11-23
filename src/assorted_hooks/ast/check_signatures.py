@@ -28,7 +28,7 @@ import argparse
 import ast
 import logging
 import sys
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from copy import deepcopy
 from functools import partial
 from pathlib import Path
@@ -182,7 +182,7 @@ def check_file(
     return violations
 
 
-def main() -> None:
+def main(argv: Sequence[str] | None = None) -> None:
     r"""Main program."""
     parser = argparse.ArgumentParser(
         description="Check for disallowing positional_or_keyword arguments.",
@@ -264,7 +264,7 @@ def main() -> None:
         default=False,
         help="Print debug information.",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     if args.debug:
         logging.basicConfig(stream=sys.stdout, level=logging.DEBUG)

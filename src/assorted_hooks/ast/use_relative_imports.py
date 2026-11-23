@@ -12,6 +12,7 @@ import argparse
 import ast
 import logging
 import sys
+from collections.abc import Sequence
 from copy import deepcopy
 from pathlib import Path
 
@@ -153,7 +154,7 @@ def check_file(filepath: str | Path, /, *, fix: bool = False) -> int:
     return len(candidates)
 
 
-def main() -> None:
+def main(argv: Sequence[str] | None = None) -> None:
     r"""Main program."""
     parser = argparse.ArgumentParser(
         description="Rewrite absolute imports into relative ones for the current package.",
@@ -177,7 +178,7 @@ def main() -> None:
         default=False,
         help="Print debug information.",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     if args.debug:
         logging.basicConfig(stream=sys.stdout, level=logging.DEBUG)

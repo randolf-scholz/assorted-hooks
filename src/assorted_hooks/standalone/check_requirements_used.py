@@ -866,7 +866,7 @@ def check_pyproject(
     return violations
 
 
-def main() -> None:
+def main(argv: Sequence[str] | None = None) -> None:
     r"""Print the third-party dependencies of a module."""
     parser = argparse.ArgumentParser(
         description="Print the third-party dependencies of a module.",
@@ -994,7 +994,7 @@ def main() -> None:
         default=False,
         help="Load modules silently.",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     global DEBUG, SILENT  # ruff: ignore[PLW0603]
     SILENT = args.silent

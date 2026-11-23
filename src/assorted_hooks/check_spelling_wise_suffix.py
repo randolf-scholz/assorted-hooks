@@ -16,7 +16,7 @@ __all__ = [
 import argparse
 import re
 from collections import defaultdict
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Final, NamedTuple
 
@@ -74,14 +74,14 @@ def check_files(*files: str) -> int:
     return violations
 
 
-def main() -> None:
+def main(argv: Sequence[str] | None = None) -> None:
     r"""Main program."""
     parser = argparse.ArgumentParser(
         description="Check consistent spelling of '-wise' suffix.",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     parser.add_argument("files", nargs="+", type=str, help="Files to check.")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     try:
         violations = check_files(*args.files)

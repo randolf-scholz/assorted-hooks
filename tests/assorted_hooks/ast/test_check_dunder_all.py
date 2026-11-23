@@ -1,6 +1,5 @@
 """Tests for the __all__ checker."""
 
-import sys
 import tempfile
 from collections.abc import Iterator
 from pathlib import Path
@@ -74,20 +73,14 @@ def test_check_file_can_ignore_non_identifiers(
 
 def test_main_can_disable_new_warnings(
     module_file: Path,
-    monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    monkeypatch.setattr(
-        sys,
-        "argv",
+    main(
         [
-            "check-dunder-all",
             "--no-warn-not-identifier",
             "--no-warn-private-export",
             str(module_file),
         ],
     )
-
-    main()
 
     assert capsys.readouterr().out == ""

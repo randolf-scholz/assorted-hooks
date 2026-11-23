@@ -13,6 +13,7 @@ import ast
 import logging
 import sys
 from ast import AST, AnnAssign, ClassDef, Name
+from collections.abc import Sequence
 from pathlib import Path
 
 from typing_extensions import TypeIs
@@ -73,7 +74,7 @@ def check_file(filepath: str | Path, /, *, debug: bool = False) -> int:
     return check_runtime_data_protocol(tree, filename)
 
 
-def main() -> None:
+def main(argv: Sequence[str] | None = None) -> None:
     r"""Main function."""
     parser = argparse.ArgumentParser(
         description="Checks that Bar is used instead of foo.Bar if both foo and Bar are imported.",
@@ -91,7 +92,7 @@ def main() -> None:
         default=False,
         help="Print debug information.",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     if args.debug:
         logging.basicConfig(stream=sys.stdout, level=logging.DEBUG)

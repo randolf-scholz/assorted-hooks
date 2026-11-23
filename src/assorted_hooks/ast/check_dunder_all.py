@@ -19,6 +19,7 @@ import os
 import sys
 from ast import AnnAssign, Assign, AugAssign, Constant, Expr, List, Module, Pass
 from collections import Counter
+from collections.abc import Sequence
 from pathlib import Path
 from stat import S_IXGRP, S_IXOTH, S_IXUSR
 
@@ -210,7 +211,7 @@ def check_file(
     return violations
 
 
-def main() -> None:
+def main(argv: Sequence[str] | None = None) -> None:
     r"""Main program."""
     parser = argparse.ArgumentParser(
         description="Check that __all__ exists.",
@@ -297,7 +298,7 @@ def main() -> None:
         default=False,
         help="Print debug information.",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     if args.debug:
         logging.basicConfig(stream=sys.stdout, level=logging.DEBUG)

@@ -52,7 +52,7 @@ import logging
 import os
 import sys
 from ast import AST, AnnAssign, Assign, Call, Import, ImportFrom, Name
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from types import ModuleType
@@ -400,7 +400,7 @@ def check_file(
     )
 
 
-def main() -> None:
+def main(argv: Sequence[str] | None = None) -> None:
     r"""Main program."""
     parser = argparse.ArgumentParser(
         description="Use standard generics (PEP-585): typing.Sequence -> abc.Sequence, typing.List -> list.",
@@ -492,7 +492,7 @@ def main() -> None:
         default=False,
         help="Print debug information.",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     if args.debug:
         logging.basicConfig(stream=sys.stdout, level=logging.DEBUG)

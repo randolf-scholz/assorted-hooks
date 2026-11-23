@@ -8,6 +8,7 @@ __all__ = [
 ]
 
 import argparse
+from collections.abc import Sequence
 from pathlib import Path
 
 
@@ -67,7 +68,7 @@ def check_tests_mirror_source(
     return violations
 
 
-def main() -> None:
+def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         description="Check that tests/ directory structure mirrors /src/",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
@@ -96,7 +97,7 @@ def main() -> None:
         default=False,
         help="Enable debug mode.",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     violations = check_tests_mirror_source(
         args.src_dir,

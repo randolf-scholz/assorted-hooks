@@ -13,6 +13,7 @@ __all__ = [
 
 import argparse
 import tomllib
+from collections.abc import Sequence
 from itertools import chain
 
 from packaging.requirements import InvalidRequirement, Requirement
@@ -47,7 +48,7 @@ def check_file(fname: str, /, *, debug: bool = False) -> int:
     return violations
 
 
-def main() -> None:
+def main(argv: Sequence[str] | None = None) -> None:
     r"""Main program."""
     parser = argparse.ArgumentParser(
         description="Validate version strings in pyproject.toml.",
@@ -67,7 +68,7 @@ def main() -> None:
         default=False,
         help="Print debug information.",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     # run script
     try:
