@@ -33,7 +33,7 @@ from functools import partial
 from typing import Any, NamedTuple
 from urllib.request import urlopen
 
-import aiohttp
+import httpx2
 from packaging.utils import NormalizedName, canonicalize_name
 from typing_extensions import deprecated
 
@@ -84,30 +84,30 @@ async def get_pypi_fallback(pkg: str, /) -> JSON:
 
 @deprecated("Option to check local packages was removed")
 async def get_all_pypi_json_fallback(packages: Iterable[str], /) -> dict[str, JSON]:
-    r"""Get the JSON data for all the given packages (without aiohttp)."""
-    warnings.warn("aiohttp is not available, using fallback.", stacklevel=2)
+    r"""Get the JSON data for all the given packages (without httpx2)."""
+    warnings.warn("httpx2 is not available, using fallback.", stacklevel=2)
     tasks = (get_pypi_fallback(pkg) for pkg in packages)
     responses = await asyncio.gather(*tasks)
     return dict(zip(packages, responses, strict=True))
 
 
-async def get_pypi_json(pkg: str, /, *, session: aiohttp.ClientSession) -> JSON:
+async def get_pypi_json(pkg: str, /, *, session: httpx2.AsyncClient) -> JSON:
     r"""Get the JSON data for the given package."""
     url = f"https://pypi.org/pypi/{pkg}/json"
-    async with session.get(url) as response:
-        match response.status:
-            case 200:
-                return await response.json()
-            case 404:
-                raise ValueError(f"Package {pkg!r} not found.")
-            case status:
-                raise ValueError(f"Failed to get package {pkg!r}: {status=}")
+    response = await session.get(url)
+    match response.status_code:
+        case 200:
+            return response.json()
+        case 404:
+            raise ValueError(f"Package {pkg!r} not found.")
+        case status:
+            raise ValueError(f"Failed to get package {pkg!r}: {status=}")
 
 
 async def get_all_pypi_json(packages: Iterable[str], /) -> dict[str, JSON]:
     r"""Get the JSON data for all the given packages."""
-    timeout = aiohttp.ClientTimeout(connect=TIMEOUT)
-    async with aiohttp.ClientSession(timeout=timeout) as session:
+    timeout = httpx2.Timeout(None, connect=TIMEOUT, pool=TIMEOUT)
+    async with httpx2.AsyncClient(timeout=timeout, follow_redirects=True) as session:
         tasks = (get_pypi_json(pkg, session=session) for pkg in packages)
         responses = await asyncio.gather(*tasks)
 
