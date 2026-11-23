@@ -381,6 +381,9 @@ def yield_imported_attributes(tree: AST, /) -> Iterator[tuple[Attribute, Name, s
         node = stack.pop()
         if isinstance(node, MatchValue) and isinstance(node.value, Attribute):
             continue
+        # These nodes cannot contain attribute expressions.
+        if isinstance(node, (Name, Constant, Import, ImportFrom)):
+            continue
         if not isinstance(node, Attribute):
             stack.extend(reversed(list(ast.iter_child_nodes(node))))
             continue
@@ -390,20 +393,11 @@ def yield_imported_attributes(tree: AST, /) -> Iterator[tuple[Attribute, Name, s
         if node.attr in imported_symbols and is_pure_attribute(node):
             parent, string = get_full_name_and_parent(node)
 
-            head, tail = string.split(".", maxsplit=1)
-            if head != parent.id:
-                raise ValueError(f"{head=!r} != {parent.id=!r}")
-
-            # e.g. DataFrame -> pandas.DataFrame
-            matched_symbol = imported_symbols[node.attr]
-            is_match = matched_symbol == string
-
-            # need to check if parent is imported as well to catch pd.DataFrame
-            if parent.id in imported_symbols:
-                parent_alias = imported_symbols[parent.id]  # e.g. pd -> pandas
-                is_match |= matched_symbol == f"{parent_alias}.{tail}"
-
-            if is_match:
+            _, tail = string.split(".", maxsplit=1)
+            # Resolve module aliases (pd -> pandas) to also catch pd.DataFrame.
+            parent_alias = imported_symbols.get(parent.id, parent.id)
+            # e.g. DataFrame -> pandas.DataFrame; match either spelling.
+            if imported_symbols[node.attr] in (string, f"{parent_alias}.{tail}"):
                 yield node, parent, string
 
 

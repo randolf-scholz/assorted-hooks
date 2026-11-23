@@ -7,8 +7,41 @@ import pytest
 
 from assorted_hooks.ast.ast_utils import (
     OverloadVisitor,
+    yield_imported_attributes,
     yield_overloads_and_context,
 )
+
+
+@pytest.mark.parametrize(
+    ("imports", "expression", "parent_name"),
+    [
+        ("from foo.bar import Baz", "foo.bar.Baz", "foo"),
+        ("import foo as f\nfrom foo.bar import Baz", "f.bar.Baz", "f"),
+        ("import foo.bar as fb\nfrom foo.bar import Baz", "fb.Baz", "fb"),
+        ("import foo.bar as bar", "foo.bar", "foo"),
+        ("import other as foo\nfrom foo import Bar", "foo.Bar", "foo"),
+        ("from foo.bar import Baz", "foo.other.Baz", None),
+        ("from foo.bar import Baz as Other", "foo.bar.Other", None),
+        ("from foo.bar import Baz", "factory().bar.Baz", None),
+        ("from foo.bar import Baz", "items[foo.bar.Baz].Baz", None),
+        ("import foo.bar", "foo.bar.Baz", None),
+    ],
+)
+def test_imported_attribute_chains(
+    imports: str, expression: str, parent_name: str | None
+) -> None:
+    tree = ast.parse(f"{imports}\n{expression}")
+    results = list(yield_imported_attributes(tree))
+    if parent_name is None:
+        assert not results
+    else:
+        assert len(results) == 1
+        node, parent, name = results[0]
+        expression_node = tree.body[-1]
+        assert isinstance(expression_node, ast.Expr)
+        assert node is expression_node.value
+        assert parent.id == parent_name
+        assert name == expression
 
 
 class Expected(NamedTuple):
