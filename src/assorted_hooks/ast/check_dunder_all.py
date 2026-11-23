@@ -24,7 +24,7 @@ from pathlib import Path
 from stat import S_IXGRP, S_IXOTH, S_IXUSR
 
 from assorted_hooks.utils import (
-    get_path_relative_to_git_root,
+    get_git_root,
     get_python_files,
     is_private,
 )
@@ -42,26 +42,18 @@ __logger__ = logging.getLogger(__name__)
 
 def is_superfluous(tree: Module, /) -> bool:
     r"""Check whether __all__ is superfluous."""
-    # Basically, superfluous is the case if the file
-    # only contains statements and expressions that do not produce locals.
-    # currently this function just checks if there is only a single assignment
-    # and the rest of statements are Expr.
-    body = list(tree.body)  # make a copy
-
-    # ignore __main__ code if present
+    found_all = False
+    superfluous = True
     for node in tree.body:
+        # Ignore __main__ blocks, which do not define the module's public interface.
         if is_dunder_main(node):
-            # remove from copy
-            body.remove(node)
-
-    # ignore first __all__ if present
-    for node in tree.body:
-        if is_dunder_all(node):
-            body.remove(node)
-            break  # only remove the first occurrence
-
-    node_types = Counter(type(node) for node in body)
-    return set(node_types) <= {Expr, Pass}
+            continue
+        # Ignore only the first __all__ definition.
+        if not found_all and is_dunder_all(node):
+            found_all = True
+        elif type(node) not in (Expr, Pass):
+            superfluous = False
+    return superfluous
 
 
 def is_at_top(node: Assign | AnnAssign, /, *, module: Module) -> bool:
@@ -112,6 +104,7 @@ def check_file(
     filepath: str | Path,
     /,
     *,
+    filename: str | None = None,
     warn_annotated: bool = True,
     warn_duplicate_keys: bool = True,
     warn_location: bool = True,
@@ -126,9 +119,9 @@ def check_file(
 ) -> int:
     r"""Check a single file."""
     # Get the AST
-    violations = 0
     path = Path(filepath)
-    filename = str(get_path_relative_to_git_root(path))
+    if filename is None:
+        filename = str(path)
 
     text = path.read_text(encoding="utf8")
     tree = ast.parse(text, filename=filename)
@@ -136,6 +129,7 @@ def check_file(
     if not isinstance(tree, Module):
         raise TypeError(f"Expected ast.Module, got {type(tree)}")
 
+    violations = 0
     node_list: list[Assign | AnnAssign | AugAssign] = []
 
     match tree.body:
@@ -304,15 +298,16 @@ def main(argv: Sequence[str] | None = None) -> None:
         logging.basicConfig(stream=sys.stdout, level=logging.DEBUG)
         __logger__.debug("args: %s", vars(args))
 
-    # find all files
-    files: list[Path] = get_python_files(args.files)
+    git_root = get_git_root()
+
     # apply script to all files
     violations = 0
-    for file in files:
+    for file in get_python_files(args.files):
         __logger__.debug('Checking "%s:0"', file)
         try:
             violations += check_file(
                 file,
+                filename=str(file.relative_to(git_root)),
                 allow_missing_empty=args.allow_missing_empty,
                 warn_annotated=args.warn_annotated,
                 warn_duplicate_keys=args.warn_duplicate_keys,

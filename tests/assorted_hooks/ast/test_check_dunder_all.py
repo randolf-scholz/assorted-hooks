@@ -1,12 +1,57 @@
 """Tests for the __all__ checker."""
 
+import ast
 import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
-from assorted_hooks.ast.check_dunder_all import check_file, main
+from assorted_hooks.ast.check_dunder_all import check_file, is_superfluous, main
+
+
+@pytest.mark.parametrize(
+    ("code", "expected"),
+    [
+        ("", True),
+        ('"docstring"\npass\n', True),
+        ("__all__ = []\n", True),
+        ('if __name__ == "__main__":\n    main()\n', True),
+        ('__all__ = []\nif __name__ == "__main__":\n    main()\n', True),
+        ("__all__ = []\n__all__ = []\n", False),
+        ("import sys\n", False),
+        ("__all__ = []\nvalue = 1\n", False),
+    ],
+)
+def test_is_superfluous(code: str, *, expected: bool) -> None:
+    tree = ast.parse(code)
+    body = tree.body.copy()
+    assert is_superfluous(tree) is expected
+    assert tree.body == body
+
+
+def test_main_resolves_git_root_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    files = [tmp_path / "first.py", tmp_path / "second.py"]
+    for file in files:
+        file.write_text("value = 1\n", encoding="utf8")
+    calls = []
+
+    def get_root(command: list[str], *, text: bool) -> str:
+        calls.append(command)
+        assert text
+        return f"{tmp_path}\n"
+
+    monkeypatch.setattr("assorted_hooks.utils.subprocess.check_output", get_root)
+    with pytest.raises(SystemExit) as exc:
+        main([str(file) for file in files])
+    assert exc.value.code == 1
+    assert calls == [["/usr/bin/git", "rev-parse", "--show-toplevel"]]
+    assert capsys.readouterr().out.splitlines()[:2] == [
+        "first.py:0: No __all__ found.",
+        "second.py:0: No __all__ found.",
+    ]
 
 
 @pytest.fixture
