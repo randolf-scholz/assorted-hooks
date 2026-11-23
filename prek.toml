@@ -2,8 +2,9 @@
 # See https://prek.j178.dev for more information.
 #:schema https://www.schemastore.org/prek.json
 
-minimum_prek_version = "0.5.4"
-default_language_version = { python = "3.14", node = "26.3.0" }
+exclude = '\.idea/|\.vscode/'
+minimum_prek_version = "0.5.10"
+default_language_version = { python = "3.14", node = "26.13.0" }
 
 [[repos]]
 repo = "builtin"
@@ -34,7 +35,7 @@ hooks = [
 
 [[repos]]
 repo = "https://github.com/astral-sh/ruff-pre-commit"
-rev = "v0.16.9"
+rev = "v0.17.6"
 hooks = [
     {
         id = "ruff-check",
@@ -48,7 +49,7 @@ hooks = [
 
 [[repos]]
 repo = "https://github.com/astral-sh/uv-pre-commit"
-rev = "0.12.19"
+rev = "0.13.9"
 hooks = [
     { id = "uv-lock" },
     {
@@ -63,7 +64,7 @@ hooks = [
 
 [[repos]]
 repo = "https://github.com/igorshubovych/markdownlint-cli"
-rev = "v0.49.1"
+rev = "v0.50.1"
 hooks = [
     {
         id = "markdownlint",

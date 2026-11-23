@@ -30,11 +30,11 @@ classifiers = [
 # dependencies
 requires-python = ">=3.12"
 dependencies = [
-    "aiohttp>=3.13.3",
-    "packaging>=26.0",
-    "pygithub>=2.9.0",
-    "pyyaml>=6.0.3",
-    "typing-extensions>=4.15.0",
+    "aiohttp>=3.14.5",
+    "packaging>=26.3",
+    "pygithub>=2.10.0",
+    "pyyaml>=6.0.4",
+    "typing-extensions>=4.16.0",
 ]
 
 [project.urls]
@@ -64,32 +64,15 @@ update-requirements = "assorted_hooks.standalone.update_requirements:main"
 
 [dependency-groups]
 dev = [
-    { include-group = "linters" },
-    { include-group = "tests" },
-    { include-group = "typing" },
-]
-typing = [
-    "mypy>=1.19.1",
-    "pyrefly>=0.58.0",
-    "pyright>=1.1.408",
-    "types-gunicorn>=26.2.0.20260827",
-    "types-pexpect>=4.9.0.20260518",
-    "types-pygments>=2.21.0.20260819",
-    "types-pysocks>=1.7.1.20260518",
-    "types-pyyaml>=6.0.12.20250915",
-    "types-simplejson>=4.1.0.20260724",
-]
-linters = [
-    "pre-commit>=4.5.1",
-    "pylint>=4.0.5",
-    "ruff>=0.15.7",
-    "tach>=0.34.0",
-    "prek>=0.3.8",
-]
-tests = [
-    "pytest>=9.0.2",
-    "tox>=4.50.3",
-    "tox-uv>=1.33.4",
+    "pyrefly>=1.5.0",
+    "ty>=0.0.108",
+    "mypy>=2.4.1",
+    "ruff>=0.17.6",
+    "tach>=0.35.3",
+    "prek>=0.5.11",
+    "pytest>=9.2.0",
+    "tox>=4.67.15",
+    "tox-uv>=1.37.9",
 ]
 
 
@@ -229,6 +212,12 @@ skip-magic-trailing-comma = false
 line-ending = "auto"
 docstring-code-format = true
 docstring-code-line-length = "dynamic"
+
+[tool.pyrefly]
+python-version = "3.12"
+output-format = "min-text"
+search-path = ["src/", "."]
+
 
 [tool.mypy]
 files = ["src/", "tests/"]
