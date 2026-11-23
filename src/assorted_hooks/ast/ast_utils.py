@@ -128,22 +128,24 @@ def get_imported_symbols(tree: AST, /) -> dict[str, str]:
     """
     imported_symbols = {}
 
-    # Imports can occur inside compound statements, but never in expressions or
-    # patterns. Keep breadth-first order so repeated aliases resolve as before.
+    # Descend only through nodes that can contain import statements, skipping
+    # expressions, patterns, and function signatures. Keep breadth-first order
+    # so repeated aliases resolve as before.
     queue = deque([tree])
     while queue:
-        node = queue.popleft()
-        match node:
+        match node := queue.popleft():
             case Import(names=names):
                 for alias in names:
                     imported_symbols[alias.asname or alias.name] = alias.name
+
             case ImportFrom(module=module, names=names) if module is not None:
                 for alias in names:
                     full_name = f"{module}.{alias.name}"
                     imported_symbols[alias.asname or alias.name] = full_name
-            case ast.expr() | ast.pattern():
-                continue
-            case _:
+
+            case ast.stmt() | ast.mod() | ast.ExceptHandler() | ast.match_case():
+                # Imports may be nested in statement/module bodies, exception
+                # handlers, or match-case bodies.
                 queue.extend(ast.iter_child_nodes(node))
 
     return imported_symbols
