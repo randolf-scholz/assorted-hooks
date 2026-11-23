@@ -128,9 +128,9 @@ def get_imported_symbols(tree: AST, /) -> dict[str, str]:
     """
     imported_symbols = {}
 
-    # Descend only through nodes that can contain import statements, skipping
-    # expressions, patterns, and function signatures. Keep breadth-first order
-    # so repeated aliases resolve as before.
+    # Skip expressions, patterns, and function signatures. Traverse other nodes,
+    # including unfamiliar containers, in breadth-first order so repeated aliases
+    # resolve as before.
     queue = deque([tree])
     while queue:
         match node := queue.popleft():
@@ -143,9 +143,11 @@ def get_imported_symbols(tree: AST, /) -> dict[str, str]:
                     full_name = f"{module}.{alias.name}"
                     imported_symbols[alias.asname or alias.name] = full_name
 
-            case ast.stmt() | ast.mod() | ast.ExceptHandler() | ast.match_case():
-                # Imports may be nested in statement/module bodies, exception
-                # handlers, or match-case bodies.
+            case ast.expr() | ast.pattern() | ast.arguments() | ast.type_param():
+                # These subtrees cannot contain import statements.
+                pass
+            case _:
+                # Traverse unfamiliar containers too, preserving ast.walk order.
                 queue.extend(ast.iter_child_nodes(node))
 
     return imported_symbols

@@ -107,9 +107,11 @@ def get_candidates(
                     is not None
                 ):
                     candidates.append(node)
-            case ast.stmt() | ast.mod() | ast.ExceptHandler() | ast.match_case():
-                # Only these nodes can contain imports. Preserve breadth-first
-                # order so diagnostics appear in the same order as ast.walk.
+            case ast.expr() | ast.pattern() | ast.arguments() | ast.type_param():
+                # These subtrees cannot contain import statements.
+                pass
+            case _:
+                # Traverse unfamiliar containers too, preserving ast.walk order.
                 queue.extend(ast.iter_child_nodes(node))
     return candidates
 

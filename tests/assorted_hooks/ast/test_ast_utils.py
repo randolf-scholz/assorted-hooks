@@ -7,9 +7,21 @@ import pytest
 
 from assorted_hooks.ast.ast_utils import (
     OverloadVisitor,
+    get_imported_symbols,
     yield_imported_attributes,
     yield_overloads_and_context,
 )
+
+
+def test_imported_symbols_in_unfamiliar_container() -> None:
+    class Container(ast.AST):
+        _fields = ("body",)
+
+        def __init__(self, body: list[ast.stmt]) -> None:
+            self.body = body
+
+    tree = Container(body=ast.parse("from pkg import Name").body)
+    assert get_imported_symbols(tree) == {"Name": "pkg.Name"}
 
 
 @pytest.mark.parametrize(

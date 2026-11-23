@@ -16,6 +16,18 @@ from assorted_hooks.ast.use_relative_imports import (
 )
 
 
+def test_candidates_in_unfamiliar_container() -> None:
+    class Container(ast.AST):
+        _fields = ("body",)
+
+        def __init__(self, body: list[ast.stmt]) -> None:
+            self.body = body
+
+    body = ast.parse("from pkg import Name").body
+    tree = Container(body=body)
+    assert get_candidates(tree, ("pkg",), current_module=None) == body
+
+
 @pytest.mark.parametrize(
     ("module", "package", "current_module", "expected"),
     [
