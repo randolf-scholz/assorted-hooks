@@ -10,7 +10,6 @@ __all__ = [
     "get_git_root",
     "get_dev_requirements_from_pyproject",
     "get_path_relative_to_cwd",
-    "get_path_relative_to_git_root",
     "get_python_files",
     "get_repository",
     "get_repository_name",
@@ -281,18 +280,6 @@ def get_git_root() -> Path:
         ["/usr/bin/git", "rev-parse", "--show-toplevel"], text=True
     )
     return Path(output.strip())
-
-
-def get_path_relative_to_git_root(path: Path, /) -> Path:
-    r"""Get the relative path to the git root directory.
-
-    Raises:
-        ValueError: If the path is not inside the git repository.
-    """
-    git_root = get_git_root()
-    if not path.is_relative_to(git_root):
-        raise ValueError(f"Path {path!r} is not inside the git repository!")
-    return path.relative_to(git_root)
 
 
 def run_checks(filespec: str, /, checker: Callable[[Path], int]) -> None:

@@ -18,7 +18,7 @@ from pathlib import Path
 
 from typing_extensions import TypeIs
 
-from assorted_hooks.utils import get_path_relative_to_git_root, get_python_files
+from assorted_hooks.utils import get_git_root, get_python_files
 
 __logger__ = logging.getLogger(__name__)
 
@@ -61,10 +61,17 @@ def check_runtime_data_protocol(tree: AST, fname: str = "", /) -> int:
     return violations
 
 
-def check_file(filepath: str | Path, /, *, debug: bool = False) -> int:
+def check_file(
+    filepath: str | Path,
+    /,
+    *,
+    filename: str | None = None,
+    debug: bool = False,
+) -> int:
     r"""Finds shadowed attributes in a file."""
     path = Path(filepath)
-    filename = str(get_path_relative_to_git_root(path))
+    if filename is None:
+        filename = str(path)
 
     text = path.read_text(encoding="utf8")
     tree = ast.parse(text, filename=filename)
@@ -98,15 +105,18 @@ def main(argv: Sequence[str] | None = None) -> None:
         logging.basicConfig(stream=sys.stdout, level=logging.DEBUG)
         __logger__.debug("args: %s", vars(args))
 
-    # find all files
-    files: list[Path] = get_python_files(args.files)
+    git_root = get_git_root()
 
     # apply script to all files
     violations = 0
-    for file in files:
+    for file in get_python_files(args.files):
         __logger__.debug('Checking "%s:0"', file)
         try:
-            violations += check_file(file, debug=args.debug)
+            violations += check_file(
+                file,
+                filename=str(file.relative_to(git_root)),
+                debug=args.debug,
+            )
         except Exception as exc:
             raise RuntimeError(f"{file!s}: Checking file failed!") from exc
 

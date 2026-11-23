@@ -21,7 +21,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Final
 
-from assorted_hooks.utils import get_path_relative_to_git_root, get_python_files
+from assorted_hooks.utils import get_git_root, get_python_files
 
 from .ast_utils import yield_aliases
 
@@ -94,12 +94,13 @@ if any(f"typing.{method}" not in REPLACEMENTS for method in METHODS):
     raise ValueError("Missing replacements for standard generics.")
 
 
-def check_file(filepath: str | Path, /) -> int:
+def check_file(filepath: str | Path, /, *, filename: str | None = None) -> int:
     r"""Check a single file."""
     # Get the AST
     violations = 0
     path = Path(filepath)
-    filename = str(get_path_relative_to_git_root(path))
+    if filename is None:
+        filename = str(path)
 
     text = path.read_text(encoding="utf8")
     tree = ast.parse(text, filename=filename)
@@ -147,15 +148,17 @@ def main(argv: Sequence[str] | None = None) -> None:
     if args.use_never:
         REPLACEMENTS["typing.NoReturn"] = "typing.Never"
 
-    # find all files
-    files: list[Path] = get_python_files(args.files)
+    git_root = get_git_root()
 
     # apply script to all files
     violations = 0
-    for file in files:
+    for file in get_python_files(args.files):
         __logger__.debug('Checking "%s:0"', file)
         try:
-            violations += check_file(file)
+            violations += check_file(
+                file,
+                filename=str(file.relative_to(git_root)),
+            )
         except Exception as exc:
             raise RuntimeError(f"{file!s}: Checking file failed!") from exc
 

@@ -1,12 +1,82 @@
 r"""Tests for rewriting absolute imports within the current package."""
 
+import ast
 import tempfile
 from pathlib import Path
 from textwrap import dedent
 
 import pytest
 
-from assorted_hooks.ast.use_relative_imports import check_file, get_package_parts
+from assorted_hooks.ast.use_relative_imports import (
+    check_file,
+    fix_absolute_imports,
+    get_candidates,
+    get_package_parts,
+    main,
+)
+
+
+@pytest.mark.parametrize(
+    ("module", "package", "current_module", "expected"),
+    [
+        ("notpkg.other", ("pkg",), None, None),
+        ("pkg_other.mod", ("pkg",), None, None),
+        ("pkg.sub.mod", ("pkg", "sub"), None, "mod"),
+        ("outer.pkg.sub.mod", ("pkg", "sub"), None, "mod"),
+        ("pkg.sub.pkg.sub.mod", ("pkg", "sub"), None, "mod"),
+        ("pkg.pkg", ("pkg",), None, ""),
+        ("pkg.pkg", ("pkg",), "pkg", "pkg"),
+        ("a.a.a", ("a", "a"), None, ""),
+        ("a.a.a", ("a", "a"), "a", "a"),
+        ("pkg.mod", (), None, None),
+    ],
+)
+def test_relative_matching_preserves_inputs(
+    module: str,
+    package: tuple[str, ...],
+    current_module: str | None,
+    expected: str | None,
+) -> None:
+    original = f"from {module} import symbol\n"
+    lines = [original]
+    tree = ast.parse(original)
+    original_tree = ast.dump(tree, include_attributes=True)
+    candidates = get_candidates(tree, package, current_module=current_module)
+    result = fix_absolute_imports(
+        lines, candidates, package, current_module=current_module
+    )
+    assert result == (
+        [original] if expected is None else [f"from .{expected} import symbol\n"]
+    )
+    assert lines == [original]
+    assert ast.dump(tree, include_attributes=True) == original_tree
+
+
+def test_main_resolves_git_root_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pkg = tmp_path / "pkg"
+    pkg.mkdir()
+    (pkg / "__init__.py").write_text("", encoding="utf8")
+    files = [pkg / "first.py", pkg / "second.py"]
+    for file in files:
+        file.write_text("from pkg.other import name\n", encoding="utf8")
+    calls = []
+
+    def get_root(command: list[str], *, text: bool) -> str:
+        calls.append(command)
+        assert text
+        return f"{tmp_path}\n"
+
+    monkeypatch.setattr("assorted_hooks.utils.subprocess.check_output", get_root)
+    with pytest.raises(SystemExit) as exc:
+        main([str(file) for file in files])
+    assert exc.value.code == 1
+    assert calls == [["/usr/bin/git", "rev-parse", "--show-toplevel"]]
+    assert capsys.readouterr().out.splitlines()[:2] == [
+        f"pkg/{file.name}:1: absolute import within the current package should be relative"
+        for file in files
+    ]
 
 
 def test_get_package_parts() -> None:

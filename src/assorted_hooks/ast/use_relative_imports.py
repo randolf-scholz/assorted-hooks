@@ -12,11 +12,11 @@ import argparse
 import ast
 import logging
 import sys
+from collections import deque
 from collections.abc import Sequence
-from copy import deepcopy
 from pathlib import Path
 
-from assorted_hooks.utils import get_path_relative_to_git_root, get_python_files
+from assorted_hooks.utils import get_git_root, get_python_files
 
 from .ast_utils import patch_node
 
@@ -46,22 +46,19 @@ def _relative_module_for_current_package(
     if not package_parts:
         return None
 
-    module_parts = module.split(".")
-    package_len = len(package_parts)
-    remainders = [
-        tuple(module_parts[idx + package_len :])
-        for idx in range(len(module_parts) - package_len + 1)
-        if tuple(module_parts[idx : idx + package_len]) == package_parts
-    ]
+    # Dot delimiters enforce whole package-component matches.
+    package = f".{'.'.join(package_parts)}."
+    padded_module = f".{module}."
 
-    if not remainders:
-        return None
+    # Preserve self-imports when the module name repeats the package name.
+    if current_module is not None and padded_module.endswith(
+        f"{package}{current_module}."
+    ):
+        return current_module
 
-    if current_module is not None:
-        for remainder in remainders:
-            if remainder == (current_module,):
-                return current_module
-    return ".".join(min(remainders, key=len))  # type: ignore[arg-type]  # mypy false positive
+    # The last occurrence gives the shortest relative module path.
+    _, separator, remainder = padded_module.rpartition(package)
+    return remainder.removesuffix(".") if separator else None
 
 
 def fix_absolute_imports(
@@ -73,7 +70,7 @@ def fix_absolute_imports(
     current_module: str | None,
 ) -> list[str]:
     r"""Rewrite absolute imports to relative imports within the current package."""
-    patched_lines = deepcopy(lines)
+    patched_lines = lines.copy()
 
     for node in sorted(nodes, key=lambda n: (n.lineno, n.col_offset), reverse=True):
         if node.module is None or node.level != 0:
@@ -85,9 +82,9 @@ def fix_absolute_imports(
         if relative_module is None:
             continue
 
-        new_node = deepcopy(node)
-        new_node.level = 1
-        new_node.module = relative_module or None
+        new_node = ast.ImportFrom(
+            module=relative_module or None, names=node.names, level=1
+        )
         patched_lines = patch_node(patched_lines, node, new_node)
 
     return patched_lines
@@ -97,23 +94,37 @@ def get_candidates(
     tree: ast.AST, package_parts: tuple[str, ...], /, *, current_module: str | None
 ) -> list[ast.ImportFrom]:
     r"""Return absolute imports that can be rewritten for the current package."""
-    return [
-        node
-        for node in ast.walk(tree)
-        if isinstance(node, ast.ImportFrom)
-        and node.level == 0
-        and node.module is not None
-        and _relative_module_for_current_package(
-            node.module, package_parts, current_module=current_module
-        )
-        is not None
-    ]
+    candidates = []
+    queue = deque([tree])
+    while queue:
+        node = queue.popleft()
+        match node:
+            case ast.ImportFrom(level=0, module=module) if module is not None:
+                if (
+                    _relative_module_for_current_package(
+                        module, package_parts, current_module=current_module
+                    )
+                    is not None
+                ):
+                    candidates.append(node)
+            case ast.stmt() | ast.mod() | ast.ExceptHandler() | ast.match_case():
+                # Only these nodes can contain imports. Preserve breadth-first
+                # order so diagnostics appear in the same order as ast.walk.
+                queue.extend(ast.iter_child_nodes(node))
+    return candidates
 
 
-def check_file(filepath: str | Path, /, *, fix: bool = False) -> int:
+def check_file(
+    filepath: str | Path,
+    /,
+    *,
+    filename: str | None = None,
+    fix: bool = False,
+) -> int:
     r"""Check or rewrite absolute imports for the current package in a file."""
     path = Path(filepath)
-    filename = str(get_path_relative_to_git_root(path))
+    if filename is None:
+        filename = str(path)
     package_parts = get_package_parts(path)
     current_module = None if path.name == "__init__.py" else path.stem
     if not package_parts:
@@ -184,13 +195,17 @@ def main(argv: Sequence[str] | None = None) -> None:
         logging.basicConfig(stream=sys.stdout, level=logging.DEBUG)
         __logger__.debug("args: %s", vars(args))
 
-    files: list[Path] = get_python_files(args.files)
+    git_root = get_git_root()
     violations = 0
 
-    for file in files:
+    for file in get_python_files(args.files):
         __logger__.debug('Checking "%s:0"', file)
         try:
-            violations += check_file(file, fix=args.fix)
+            violations += check_file(
+                file,
+                filename=str(file.relative_to(git_root)),
+                fix=args.fix,
+            )
         except Exception as exc:
             raise RuntimeError(f"{file!s}: Rewriting file failed!") from exc
 
