@@ -235,6 +235,14 @@ def is_staticmethod(node: Func, /) -> bool:
     return "staticmethod" in [d.id for d in decorators]
 
 
+def is_abstractmethod(node: AST, /) -> TypeGuard[FunctionDef]:
+    r"""Check whether a node is an abstract method."""
+    return isinstance(node, FunctionDef) and any(
+        isinstance(deco, Name) and deco.id == "abstractmethod"
+        for deco in node.decorator_list
+    )
+
+
 def is_typing_union(node: AST, /) -> TypeGuard[Subscript]:
     r"""True if the return node is a union."""
     match node:
@@ -255,12 +263,16 @@ def is_union(
                 and len(elts) == 2
                 and any(isinstance(e, Constant) and e.value is None for e in elts)
             )
+
         case BinOp(op=BitOr(), left=left, right=right):
-            elts = [left, right]
             return not (
                 allow_optional
-                and (any(isinstance(e, Constant) and e.value is None for e in elts))
+                and (
+                    (isinstance(left, Constant) and left.value is None)
+                    or (isinstance(right, Constant) and right.value is None)
+                )
             )
+
         case _:
             return False
 
@@ -272,14 +284,6 @@ def is_pure_attribute(node: AST, /) -> TypeGuard[Attribute]:
             return isinstance(value, Name) or is_pure_attribute(value)
         case _:
             return False
-
-
-def is_abstractmethod(node: AST, /) -> TypeGuard[FunctionDef]:
-    r"""Check whether a node is an abstract method."""
-    return isinstance(node, FunctionDef) and any(
-        isinstance(deco, Name) and deco.id == "abstractmethod"
-        for deco in node.decorator_list
-    )
 
 
 def is_concrete_class(node: AST, /) -> TypeGuard[ClassDef]:
