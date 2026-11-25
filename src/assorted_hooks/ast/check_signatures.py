@@ -33,7 +33,7 @@ from copy import copy
 from functools import partial
 from pathlib import Path
 
-from assorted_hooks.utils import is_dunder, is_private, run_checks
+from assorted_hooks.utils import get_python_files, is_dunder, is_private
 
 from .ast_utils import (
     Func,
@@ -283,7 +283,23 @@ def main(argv: Sequence[str] | None = None) -> None:
         ignore_private=args.ignore_private,
         ignore_decorators=args.ignore_decorators,
     )
-    run_checks(args.files, checker)
+    violations = 0
+    exceptions: dict[Path, Exception] = {}
+    for file in get_python_files(args.files):
+        __logger__.debug('Checking "%s:0"', file)
+        try:
+            violations += checker(file)
+        except Exception as exc:  # ruff: ignore[BLE001]
+            exceptions[file] = exc
+
+    print(f"{'-' * 79}\nFound {violations} violations.")
+    if exceptions:
+        details = "\n".join(f"{file}: {exc}" for file, exc in exceptions.items())
+        msg = f"{'-' * 79}\nChecking the following files failed!\n{details}"
+        raise ExceptionGroup(msg, list(exceptions.values()))
+
+    if violations:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
