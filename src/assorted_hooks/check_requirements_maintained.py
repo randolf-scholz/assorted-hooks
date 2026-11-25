@@ -86,6 +86,7 @@ async def get_pypi_fallback(pkg: str, /) -> JSON:
 async def get_all_pypi_json_fallback(packages: Iterable[str], /) -> dict[str, JSON]:
     r"""Get the JSON data for all the given packages (without httpx2)."""
     warnings.warn("httpx2 is not available, using fallback.", stacklevel=2)
+    packages = dict.fromkeys(packages)  # ordered set
     tasks = (get_pypi_fallback(pkg) for pkg in packages)
     responses = await asyncio.gather(*tasks)
     return dict(zip(packages, responses, strict=True))
@@ -106,6 +107,8 @@ async def get_pypi_json(pkg: str, /, *, session: httpx2.AsyncClient) -> JSON:
 
 async def get_all_pypi_json(packages: Iterable[str], /) -> dict[str, JSON]:
     r"""Get the JSON data for all the given packages."""
+    # Fetch shared dependencies once, and retain names when given a one-shot iterable.
+    packages = dict.fromkeys(packages)  # ordered set
     timeout = httpx2.Timeout(None, connect=TIMEOUT, pool=TIMEOUT)
     async with httpx2.AsyncClient(timeout=timeout, follow_redirects=True) as session:
         tasks = (get_pypi_json(pkg, session=session) for pkg in packages)
