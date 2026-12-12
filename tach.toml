@@ -35,5 +35,5 @@ path = "parser"
 depends_on = []
 
 [[modules]]
-path = "scripts"
+path = "experimental"
 depends_on = []
