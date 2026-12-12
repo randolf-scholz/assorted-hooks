@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from assorted_hooks.standalone import check_clean_interface as hook
+import check_clean_interface as hook
 
 MODULE_OPTIONS = {
     "erroron_dunder_all_missing": True,

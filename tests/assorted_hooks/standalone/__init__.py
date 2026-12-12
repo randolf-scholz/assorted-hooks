@@ -1,1 +1,1 @@
-r"""Tests for `assorted_hooks.standalone`."""
+r"""Tests for `assorted_hooks.scripts`."""

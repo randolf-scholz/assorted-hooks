@@ -9,9 +9,9 @@ from types import ModuleType
 
 import pytest
 
+import check_requirements_used as hook
 from assorted_hooks import utils
-from assorted_hooks.standalone import check_requirements_used as hook
-from assorted_hooks.standalone.check_requirements_used import get_requirements_from_ast
+from check_requirements_used import get_requirements_from_ast
 
 
 @pytest.mark.parametrize("reader", [hook, utils])

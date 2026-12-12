@@ -5,7 +5,7 @@ from textwrap import dedent
 
 import pytest
 
-from assorted_hooks.standalone import update_requirements
+import update_requirements
 
 
 @pytest.mark.parametrize("autofix", [True, False])
