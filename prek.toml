@@ -68,6 +68,28 @@ hooks = [
 ]
 
 [[repos]]
+repo = "https://github.com/randolf-scholz/assorted-hooks.git"
+rev = "v0.8.0"
+hooks = [
+    { id = "check-archived-hooks" },
+    { id = "update-requirements" },
+    { id = "check-requirements-maintained" },
+    { id = "check-requirements-valid" },
+    { id = "check-resolved-github-issues", files = "^src/|^tests/" },
+    # python hooks
+    { id = "check-separator-length-88" },
+    { id = "numpy-rename-axes-axis" },
+    { id = "python-consider-using-raw-string" },
+    { id = "python-system-exit" },
+    { id = "python-double-comment", exclude = "experimental/" },
+    { id = "python-match-case-builtins" },
+    { id = "check-direct-imports" },
+    { id = "check-dunder-all", files = "^src/" },
+    { id = "use-relative-imports", files = "^src/|^tests/" },
+    { id = "check-signatures", files = "^src/" },
+]
+
+[[repos]]
 repo = "local"
 hooks = [
     {
@@ -78,12 +100,17 @@ hooks = [
         entry = "src/pyright_wrapper.sh",
         require_serial = true,
         files = "^src/|^tests/",
-    }
-]
-
-[[repos]]
-repo = "local"
-hooks = [
+    },
+    {
+        id = "pyrefly",
+        name = "pyrefly",
+        language = "system",
+        require_serial = true,
+        types_or = ["python", "pyi"],
+        entry = "pyrefly",
+        files = "^src/|^tests/",
+        args = ["check", "--output-format=min-text", "--"],
+    },
     {
         id = "mypy",
         name = "mypy",
