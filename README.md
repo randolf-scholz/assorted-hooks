@@ -30,7 +30,7 @@
 
 ## Misc. Hooks
 
-- [`check-archived-hooks`](docs/check_archived_hooks.md): Checks your `.pre-commit-config.yaml` for archived repositories.
+- [`check-archived-hooks`](docs/check_archived_hooks.md): Checks your `prek.toml` for archived repositories.
 - [`check-resolved-github-issues`](docs/check_resolved_github_issues.md): Checks code for references to GitHub issues. Queries the GitHub API to check if the issues are resolved.\
   **Note:** By default only checks GitHub urls prefixed with `FIXME:`, can be disabled by changing the `--prefix` regex.
 - [`pyright-concise`](docs/pyright_concise.md): runs `pyright` with a concise output formatting.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-r"""Checks if referenced issues are closed."""
+r"""Check prek configuration for archived hook repositories."""
 
 __all__ = [
     # Constants
@@ -11,34 +11,34 @@ __all__ = [
 ]
 
 import argparse
+import tomllib
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Final
 
-import yaml
 from github import Github
 
 from .utils import get_repository
 
-EXCLUDED: Final[frozenset[str]] = frozenset({"local", "META"})
+EXCLUDED: Final[frozenset[str]] = frozenset({"builtin", "local", "META"})
 r"""Excluded repositories."""
 
 
-def get_repo_urls(pre_commit_config: dict, /) -> list[str]:
-    r"""Get the urls of repositories from the pre-commit configuration."""
-    repos: list[dict[str, Any]] = pre_commit_config["repos"]
+def get_repo_urls(prek_config: dict, /) -> list[str]:
+    r"""Get the repository URLs from the prek configuration."""
+    repos: list[dict[str, Any]] = prek_config["repos"]
     urls = [url for spec in repos if (url := spec["repo"]) not in EXCLUDED]
     if not urls:
-        raise ValueError("No repositories found in the pre-commit configuration.")
+        raise ValueError("No remote repositories found in the prek configuration.")
     return urls
 
 
 def check_file(filepath: str | Path, /) -> int:
-    r"""Check the pre-commit configuration file for archived repositories."""
+    r"""Check the prek configuration file for archived repositories."""
     path = Path(filepath)
     fname = path.name
-    with path.open(encoding="utf-8") as file:
-        config = yaml.safe_load(file)
+    with path.open("rb") as file:
+        config = tomllib.load(file)
 
     git = Github(timeout=5, retry=False)
     repos = get_repo_urls(config)
@@ -55,22 +55,22 @@ def check_file(filepath: str | Path, /) -> int:
 
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
-        description="Checks for unmaintained dependencies.",
+        description="Check prek configuration for archived hook repositories.",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     parser.add_argument(
-        "pre_commit_file",
+        "prek_file",
         nargs="?",
-        default=".pre-commit-config.yaml",
+        default="prek.toml",
         type=str,
-        help="The path to the pre-commit config file.",
+        help="The path to the prek configuration file.",
     )
     args = parser.parse_args(argv)
 
     try:
-        violations = check_file(args.pre_commit_file)
+        violations = check_file(args.prek_file)
     except Exception as exc:
-        exc.add_note(f'Checking file "{args.pre_commit_file!s}" failed!')
+        exc.add_note(f'Checking file "{args.prek_file!s}" failed!')
         raise
 
     if violations:

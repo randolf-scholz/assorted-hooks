@@ -1,5 +1,5 @@
 # check-archived-hooks
 
-Checks your `.pre-commit-config.yaml` for archived repositories.
+Checks your `prek.toml` for archived repositories.
 
 ## Additional Arguments

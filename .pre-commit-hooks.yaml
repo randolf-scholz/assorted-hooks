@@ -69,12 +69,12 @@
 # These hooks require network access. Therefore they are set up to run on pre-push or manually.
 - id: check-archived-hooks
   entry: check-archived-hooks
-  name: '[pre-commit] Check for deprecated hooks.'
+  name: '[prek] Check for deprecated hooks.'
   description: "Check for references to archived hooks. (Requires network access)"
   require_serial: true
   language: python
-  types: [ yaml ]
-  files: '^\.pre-commit-config\.yaml$'
+  types: [ toml ]
+  files: '^prek\.toml$'
   stages: [ pre-push, manual ]
 - id: check-requirements-maintained
   entry: check-requirements-maintained
