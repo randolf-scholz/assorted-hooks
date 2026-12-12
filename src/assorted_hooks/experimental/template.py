@@ -1,4 +1,4 @@
-r"""Check Python expressions for possible rewrites."""
+r"""Template for an AST-based Python check."""
 
 __all__ = ["check_file", "main"]
 
@@ -10,8 +10,9 @@ from collections.abc import Generator, Sequence
 from pathlib import Path
 from typing import cast
 
-from assorted_hooks.abstract import ASTCheck, ErrorProtocol
 from assorted_hooks.utils import get_path_relative_to_cwd, get_python_files
+
+from .abstract import ASTCheck, ErrorProtocol
 
 _CHECKS: tuple[ASTCheck, ...] = ()
 
