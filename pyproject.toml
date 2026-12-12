@@ -4,8 +4,9 @@ build-backend = "uv_build"
 
 
 [project]
+requires-python = ">=3.15"
 name = "assorted-hooks"
-version = "0.8.0"
+version = "0.9.0"
 authors = [{ name = "Randolf Scholz", email = "randolf.scholz@gmail.com" }]
 description = "Custom pre-commit hooks"
 
@@ -27,15 +28,27 @@ classifiers = [
     "Typing :: Typed",
 ]
 
-# dependencies
-requires-python = ">=3.12"
 dependencies = [
-    "httpx2>=2.16.2",
-    "packaging>=26.3",
-    "pygithub>=2.10.0",
+    "httpx2>=2.18.1",
+    "packaging>=26.4",
+    "pygithub>=2.11.0",
     "pyyaml>=6.0.4",
     "typing-extensions>=4.16.0",
-    "types-pyyaml>=6.0.12.20261122",
+    "types-pyyaml>=6.0.12.20261206",
+]
+
+[dependency-groups]
+dev = [
+    "mypy>=2.4.1",
+    "prek>=0.6.1",
+    "pyrefly>=1.5.3",
+    "pytest>=9.2.0",
+    "ruff>=0.17.7",
+    "tach>=0.35.3",
+    "tombi>=1.12.0",
+    "tox-uv>=1.38.1",
+    "tox>=4.68.3",
+    "ty>=1.4.0",
 ]
 
 [project.urls]
@@ -61,20 +74,6 @@ check-tests-mirror-source = "assorted_hooks.check_tests_mirror_source:main"
 check-clean-interface = "check_clean_interface:main"
 check-requirements-used = "check_requirements_used:main"
 update-requirements = "update_requirements:main"
-
-
-[dependency-groups]
-dev = [
-    "pyrefly>=1.5.0",
-    "ty>=0.0.108",
-    "mypy>=2.4.1",
-    "ruff>=0.17.6",
-    "tach>=0.35.3",
-    "prek>=0.5.11",
-    "pytest>=9.2.0",
-    "tox>=4.67.15",
-    "tox-uv>=1.37.9",
-]
 
 
 [tool.ruff]
