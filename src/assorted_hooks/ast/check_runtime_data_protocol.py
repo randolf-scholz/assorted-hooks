@@ -15,8 +15,7 @@ import sys
 from ast import AST, AnnAssign, ClassDef, Name
 from collections.abc import Sequence
 from pathlib import Path
-
-from typing_extensions import TypeIs
+from typing import TypeIs
 
 from assorted_hooks.utils import get_git_root, get_python_files
 

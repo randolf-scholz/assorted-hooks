@@ -1,8 +1,6 @@
 #!/usr/bin/env python
 r"""Disallow mixed positional and keyword arguments in function-defs."""
 
-from collections import defaultdict
-
 __all__ = [
     # Functions
     "check_file",
@@ -19,6 +17,7 @@ __all__ = [
     "get_python_files",
     "main",
 ]
+
 
 import argparse
 import ast
@@ -41,6 +40,7 @@ from ast import (
     Subscript,
     Tuple,
 )
+from collections import defaultdict
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -72,6 +72,8 @@ def check_no_future_annotations(tree: AST, /, *, filename: str) -> int:
                     if alias.name == "annotations":
                         violations += 1
                         print(f"{filename}:{node.lineno}: Do not use PEP563!")
+            case _:
+                continue
     return violations
 
 
@@ -190,7 +192,8 @@ def check_no_optional(tree: AST, /, *, filename: str) -> int:
             case Subscript(value=Name(id="Optional")):
                 violations += 1
                 print(f"{filename}:{node.lineno}: Use None | X instead of Optional[X]")
-
+            case _:
+                continue
     return violations
 
 
@@ -216,7 +219,8 @@ def check_no_union_isinstance(tree: AST, /, *, filename: str) -> int:
                 print(
                     f"{filename}:{node.lineno}: Use tuple instead of union in issubclass"
                 )
-
+            case _:
+                continue
     return violations
 
 
@@ -242,7 +246,8 @@ def check_no_tuple_isinstance(tree: AST, /, *, filename: str) -> int:
                 print(
                     f"{filename}:{node.lineno}: Use union instead of tuple in issubclass"
                 )
-
+            case _:
+                continue
     return violations
 
 
@@ -253,20 +258,18 @@ def check_concrete_classes_concrete_types(
     filename: str,
     check_attrs: bool = False,
     check_funcs: bool = True,
-    values: frozenset[str] = frozenset(
-        {
-            "AbstractSet",
-            "Collection",
-            "Iterable",
-            "Mapping",
-            "MutableMapping",
-            "MutableSequence",
-            "MutableSet",
-            "Sequence",
-            "Set",
-            "Sized",
-        }
-    ),
+    values: frozenset[str] = frozenset({
+        "AbstractSet",
+        "Collection",
+        "Iterable",
+        "Mapping",
+        "MutableMapping",
+        "MutableSequence",
+        "MutableSet",
+        "Sequence",
+        "Set",
+        "Sized",
+    }),
 ) -> int:
     r"""Check that concrete classes use concrete return types."""
     # These generic types are considered non-concrete.
@@ -288,6 +291,8 @@ def check_concrete_classes_concrete_types(
                 ):
                     if ann in values:
                         matches.append(node)
+                case _:
+                    continue
 
     for node in matches:
         violations += 1
@@ -332,6 +337,8 @@ def check_no_hints_overload_implementation(
                             f"{filename}:{func.lineno}: Overloaded function"
                             f" implementation {func.name!r} should not have type hints."
                         )
+                case _:
+                    continue
     return violations
 
 
@@ -347,7 +354,8 @@ def check_optional(tree: AST, /, *, filename: str) -> int:
             case BinOp(op=BitOr(), right=Constant(value=None)):
                 violations += 1
                 print(f"{filename}:{node.lineno}: Use Optional[X] instead of X | None")
-
+            case _:
+                continue
     return violations
 
 
@@ -500,7 +508,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         __logger__.debug('Checking "%s:0"', file)
         try:
             violations += check_file(file, options=args)
-        except Exception as exc:  # ruff: ignore[BLE001]
+        except Exception as exc:
             exceptions[file] = exc
     if exceptions:
         msg = "\n".join(f"{key}: {value}" for key, value in exceptions.items())

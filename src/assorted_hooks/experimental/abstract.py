@@ -264,7 +264,7 @@ def check_files(
         logger.debug('Checking "%s:0"', file)
         try:
             errors = list(checker(file))
-        except Exception as exc:  # ruff: ignore[BLE001]
+        except Exception as exc:
             failures.append((file, exc))
             continue
 

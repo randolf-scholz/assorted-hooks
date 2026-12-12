@@ -17,7 +17,7 @@ from .abstract import ASTCheck, ErrorProtocol
 _CHECKS: tuple[ASTCheck, ...] = ()
 
 
-def check_file(filepath: str | Path, /) -> Generator[ErrorProtocol, None, None]:
+def check_file(filepath: str | Path, /) -> Generator[ErrorProtocol]:
     r"""Yield violations found in a Python file."""
     path = Path(filepath)
     filename = str(get_path_relative_to_cwd(path))
@@ -63,7 +63,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             for error in errors:
                 print(f"{error.filename}:{error.lineno}: {error.code} {error.message}")
             violations += len(errors)
-        except Exception as exc:  # ruff: ignore[BLE001]
+        except Exception as exc:
             exceptions[file] = exc
 
     print(f"{'-' * 79}\nFound {violations} violations.")

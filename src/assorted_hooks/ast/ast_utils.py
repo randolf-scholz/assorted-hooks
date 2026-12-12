@@ -79,7 +79,7 @@ from collections import deque
 from collections.abc import Iterator
 from dataclasses import KW_ONLY, dataclass, field
 from enum import StrEnum
-from typing import NamedTuple, Self, TypeGuard
+from typing import NamedTuple, Self, TypeGuard, override
 
 __logger__ = logging.getLogger(__name__)
 
@@ -296,8 +296,8 @@ def is_concrete_class(node: AST, /) -> TypeGuard[ClassDef]:
                 or any(keyword.arg == "metaclass" for keyword in keywords)
                 or any(map(is_abstractmethod, body))
             )
-
-    return False
+        case _:
+            return False
 
 
 def yield_pure_attributes(tree: AST, /) -> Iterator[Attribute]:
@@ -313,6 +313,8 @@ def yield_overloads(tree: AST, /) -> Iterator[Func]:
                 yield node
             case AsyncFunctionDef(decorator_list=[Name(id="overload"), *_]):
                 yield node
+            case _:
+                continue
 
 
 def yield_functions(tree: AST, /) -> Iterator[Func]:
@@ -349,6 +351,8 @@ def yield_non_method_functions(tree: AST, /) -> Iterator[Func]:
             case FunctionDef() | AsyncFunctionDef():
                 if node not in class_context:
                     yield node
+            case _:
+                continue
 
 
 def yield_namespace_and_funcs(
@@ -365,6 +369,8 @@ def yield_namespace_and_funcs(
                 yield from yield_namespace_and_funcs(func, namespace=(*namespace, name))
             case ClassDef(name=name) as cls:
                 yield from yield_namespace_and_funcs(cls, namespace=(*namespace, name))
+            case _:
+                continue
 
 
 def yield_dunder_all(tree: Module, /) -> Iterator[Assign | AnnAssign | AugAssign]:
@@ -420,6 +426,8 @@ def yield_aliases(tree: AST, /) -> Iterator[ast.alias]:
                     ast.alias(name=f"{module}.{alias.name}", lineno=alias.lineno)
                     for alias in names
                 )
+            case _:
+                continue
 
 
 def yield_concrete_classes(tree: AST, /) -> Iterator[ClassDef]:
@@ -479,6 +487,7 @@ class AttributeVisitor(ast.NodeVisitor):
         r"""Iterate over the tree."""
         yield from self.generic_visit(self.tree)
 
+    @override
     def generic_visit(self, node: AST) -> Iterator[Attribute]:
         r"""Generic visit method."""
         match node:
@@ -500,7 +509,7 @@ class FunctionKind(StrEnum):
     METHOD = "method"
 
     @staticmethod
-    def from_context(node: AST | None, /) -> "FunctionKind":
+    def from_context(node: AST | None, /) -> FunctionKind:
         r"""Get the function kind from the context."""
         match node:
             case ClassDef():
@@ -511,7 +520,7 @@ class FunctionKind(StrEnum):
 
 def yield_functions_and_context(
     tree: AST, /, *, context: Func | ClassDef | None = None
-) -> Iterator["FunctionCTX"]:
+) -> Iterator[FunctionCTX]:
     r"""Functional alternative to `FunctionContextVisitor`."""
     for node in (nodes := list(ast.iter_child_nodes(tree))):
         match node:
@@ -541,7 +550,7 @@ class FunctionCTX:
 
 def yield_overloads_and_context(
     tree: AST, /, *, context: Func | ClassDef | None = None
-) -> Iterator["OverloadCTX"]:
+) -> Iterator[OverloadCTX]:
     r"""Functional alternative to `FunctionContextVisitor`."""
     nodes = list(ast.iter_child_nodes(tree))
     fn_dict: dict[str, OverloadCTX] = {}
@@ -627,6 +636,7 @@ class OverloadVisitor(ast.NodeVisitor):
             self.fn_dict[name].implementation = func
             yield self.fn_dict.pop(name)
 
+    @override
     def generic_visit(self, node: AST) -> Iterator[OverloadCTX]:
         r"""Generic visit method."""
         for child in ast.iter_child_nodes(node):
@@ -634,16 +644,19 @@ class OverloadVisitor(ast.NodeVisitor):
         # yield all discovered functions
         yield from self.fn_dict.values()
 
+    @override
     def visit_FunctionDef(self, node: FunctionDef) -> Iterator[OverloadCTX]:
         r"""Visit a function definition."""
         yield from self._add_fn(node)
         yield from OverloadVisitor(node, context=node)
 
+    @override
     def visit_AsyncFunctionDef(self, node: AsyncFunctionDef) -> Iterator[OverloadCTX]:
         r"""Visit an async function definition."""
         yield from self._add_fn(node)
         yield from OverloadVisitor(node, context=node)
 
+    @override
     def visit_ClassDef(self, node: ClassDef) -> Iterator[OverloadCTX]:
         r"""Visit a class definition."""
         yield from OverloadVisitor(node, context=node)

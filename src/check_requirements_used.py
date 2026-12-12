@@ -81,7 +81,7 @@ from importlib.util import find_spec
 from pathlib import Path
 from re import Pattern
 from types import ModuleType
-from typing import Any, NamedTuple, NewType, Optional, Self, cast
+from typing import Any, NamedTuple, NewType, Self, cast
 
 # region pypa.packaging ----------------------------------------------------------------
 # NOTE: Manual implementation instead of pypa.packaging to avoid dependency.
@@ -415,7 +415,7 @@ class GroupedRequirements:
     @staticmethod
     def from_module(
         module: ModuleType, /, *, recursive: bool = False
-    ) -> "GroupedRequirements":
+    ) -> GroupedRequirements:
         r"""Create grouped requirements from a module."""
         # extract the requirements from the module
         reqs = get_requirements_from_module(module)
@@ -460,7 +460,7 @@ class GroupedRequirements:
         return grouped_reqs
 
     @staticmethod
-    def from_file(filepath: Path, /) -> "GroupedRequirements":
+    def from_file(filepath: Path, /) -> GroupedRequirements:
         r"""Create grouped requirements from a file."""
         if not filepath.is_file() or not filepath.exists():
             raise FileNotFoundError(f"Invalid file: {filepath}")
@@ -495,7 +495,7 @@ class GroupedRequirements:
             stdlib=stdlib_deps,
         )
 
-    def __or__(self, other: Self, /) -> "GroupedRequirements":
+    def __or__(self, other: Self, /) -> GroupedRequirements:
         return GroupedRequirements(
             first_party=self.first_party | other.first_party,
             third_party=self.third_party | other.third_party,
@@ -727,7 +727,7 @@ def check_pyproject(
     /,
     *,
     module_dir: str = "src/",
-    tests_dir: Optional[str] = "tests/",
+    tests_dir: str | None = "tests/",
     exclude: Sequence[str] = (),
     known_unimported: Sequence[str] = (),
     known_unimported_test: Sequence[str] = (),

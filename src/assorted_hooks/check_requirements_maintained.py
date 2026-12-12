@@ -32,10 +32,10 @@ from datetime import datetime, timedelta
 from functools import partial
 from typing import Any, NamedTuple
 from urllib.request import urlopen
+from warnings import deprecated
 
 import httpx2
 from packaging.utils import NormalizedName, canonicalize_name
-from typing_extensions import deprecated
 
 from .utils import (
     get_canonical_names,

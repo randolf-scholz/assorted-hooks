@@ -139,13 +139,14 @@ def check_file(
         case _:
             node_list.extend(yield_dunder_all(tree))
 
-    match node_list:
+    match node_list:  # pyrefly: ignore[non-exhaustive-match-open-type]
         case []:
             if ignore_executables and is_executable(path):
                 pass
             elif warn_missing and not is_superfluous(tree):
                 violations += 1
                 print(f"{filename}:0: No __all__ found.")
+
         case [node, *nodes]:
             if warn_superfluous and is_superfluous(tree):
                 violations += 1

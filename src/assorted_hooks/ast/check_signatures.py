@@ -3,8 +3,10 @@ r"""Checks for function signatures.
 
 1. Checks that `positional` and `positional_or_keyword` arguments are not mixed.
 2. Checks that `varargs` and `positional_or_keyword` arguments are not mixed.
-3. Checks that not too many positional arguments are used in functions.
-4. Checks that `__dunder__` methods use positional-only arguments.
+3. Checks that `**kwargs` and `positional_or_keyword` arguments are not mixed,
+   including `self` and `cls`.
+4. Checks that not too many positional arguments are used in functions.
+5. Checks that `__dunder__` methods use positional-only arguments.
 
 Rationale:
 
@@ -13,7 +15,9 @@ Rationale:
    using the `positional_or_keyword` arguments as a keyword arguments.
    For instance, `foo(1, 2, 3 x=4)` would result in
    `TypeError: foo() got multiple values for argument 'x'`
-3. Too many positional arguments in a function signature can lead to confusion and
+3. With `def foo(x, **kwargs)`, `foo(1, **{"x": 2})` raises a `TypeError` because
+   `x` receives two values. Use `def foo(x, /, **kwargs)` to let `kwargs` capture `x`.
+4. Too many positional arguments in a function signature can lead to confusion and
    make the code less readable and maintainable.
 """
 
@@ -46,15 +50,16 @@ from .ast_utils import (
 
 __logger__ = logging.getLogger(__name__)
 
-_DUNDER_BLACKLIST: frozenset[str] = frozenset(
-    {
-        "__init__",
-        "__new__",
-        "__call__",
-        "__post_init__",
-    }
-)
+_DUNDER_BLACKLIST: frozenset[str] = frozenset({
+    "__init__",
+    "__new__",
+    "__call__",
+    "__post_init__",
+})
 r"""Dunder methods that should not be fixed."""
+
+# Dataclasses pass InitVar values positionally to __post_init__.
+_DEFAULT_MAX_POSITIONAL_ARGS_EXCLUDE = ("__post_init__",)
 
 
 def fix_dunder_positional_only(lines: list[str], nodes: list[Func], /) -> list[str]:
@@ -82,13 +87,15 @@ def check_file(
     fix: bool = False,
     max_args: int = 2,
     max_positional_args: int = 3,
+    max_positional_args_exclude: Collection[str] = _DEFAULT_MAX_POSITIONAL_ARGS_EXCLUDE,
     ignore_dunder: bool = False,
     ignore_names: Collection[str] = (),
     ignore_decorators: Collection[str] = (),
     ignore_overloads: bool = True,
     ignore_private: bool = False,
+    check_dunder_positional_only: bool = True,
 ) -> int:
-    r"""Check whether functions contain POSITIONAL_OR_KEYWORD arguments."""
+    r"""Check a Python file for function signature violations."""
     # Get the AST
     violations = 0
     path = Path(filepath)
@@ -141,6 +148,12 @@ def check_file(
                 f"{filename}:{node.lineno}:"
                 f" Mixed varargs and positional_or_keyword arguments in {fn_repr}"
             )
+        if node.args.args and node.args.kwarg is not None:
+            violations += 1
+            print(
+                f"{filename}:{node.lineno}:"
+                f" Mixed **kwargs and positional_or_keyword arguments in {fn_repr}"
+            )
         if pk_args and po_args and not allow_mixed_args:
             violations += 1
             print(
@@ -153,14 +166,17 @@ def check_file(
                 f"{filename}:{node.lineno}: Too many positional_or_keyword arguments in {fn_repr}"
                 f" (max {max_args})"
             )
-        if (len(po_args) + len(pk_args)) > max_positional_args:
+        if (
+            len(po_args) + len(pk_args) > max_positional_args
+            and node.name not in max_positional_args_exclude
+        ):
             violations += 1
             print(
                 f"{filename}:{node.lineno}: Too many positional arguments in {fn_repr}"
                 f" (max {max_positional_args})"
             )
         if (
-            not ignore_dunder
+            check_dunder_positional_only
             and is_dunder(node.name)
             # exclude signatures with only self/cls and no other arguments
             and (len(pk_args) > 1 or (pk_args and po_args))
@@ -192,34 +208,36 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument(
         "files",
         nargs="+",
-        type=str,
         help="One or multiple files, folders or file patterns.",
     )
     parser.add_argument(
         "--max-args",
-        action="store",
         type=int,
         default=2,
         help="Allow this many positional_or_keyword arguments.",
     )
     parser.add_argument(
         "--max-positional-args",
-        action="store",
         type=int,
         default=3,
         help="Allow this many `positional_only + positional_or_keyword` arguments.",
     )
     parser.add_argument(
+        "--max-positional-args-exclude",
+        action="append",
+        default=list(_DEFAULT_MAX_POSITIONAL_ARGS_EXCLUDE),
+        metavar="NAME",
+        help="Skip the total positional argument limit for this name. Repeatable.",
+    )
+    parser.add_argument(
         "--ignore-names",
         nargs="*",
-        type=str,
         default=[],
         help="Ignore all methods/functions with these names. (for example: 'forward')",
     )
     parser.add_argument(
         "--ignore-decorators",
         nargs="*",
-        type=str,
         default=[],
         help="Ignore all methods/functions with certain decorators. (for example: '@jit.script')",
     )
@@ -245,7 +263,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--check-dunder-positional-only",
         action=argparse.BooleanOptionalAction,
         default=True,
-        help="Check that dunder methods use positional-only arguments (excludes init and call) .",
+        help="Check that dunder methods use positional-only arguments.",
     )
     parser.add_argument(
         "--allow-mixed-args",
@@ -275,13 +293,15 @@ def main(argv: Sequence[str] | None = None) -> None:
         check_file,
         fix=args.fix,
         allow_mixed_args=args.allow_mixed_args,
-        max_args=args.max_positional_args,
+        max_args=args.max_args,
         max_positional_args=args.max_positional_args,
+        max_positional_args_exclude=args.max_positional_args_exclude,
         ignore_dunder=args.ignore_dunder,
         ignore_names=args.ignore_names,
         ignore_overloads=args.ignore_overloads,
         ignore_private=args.ignore_private,
         ignore_decorators=args.ignore_decorators,
+        check_dunder_positional_only=args.check_dunder_positional_only,
     )
     violations = 0
     exceptions: dict[Path, Exception] = {}
@@ -289,7 +309,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         __logger__.debug('Checking "%s:0"', file)
         try:
             violations += checker(file)
-        except Exception as exc:  # ruff: ignore[BLE001]
+        except Exception as exc:
             exceptions[file] = exc
 
     print(f"{'-' * 79}\nFound {violations} violations.")

@@ -54,10 +54,10 @@ import sys
 from ast import AST, AnnAssign, Assign, Call, Import, ImportFrom, Name
 from collections import deque
 from collections.abc import Iterable, Sequence
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import AbstractContextManager, redirect_stderr, redirect_stdout
 from pathlib import Path
-from types import ModuleType
-from typing import Literal, Optional, Self
+from types import ModuleType, TracebackType
+from typing import Literal, Self
 
 __logger__ = logging.getLogger(__name__)
 
@@ -79,7 +79,7 @@ def _module_name_from_path(path: Path, /) -> str:
     return ".".join(relative.parts) if relative.parts else path.stem
 
 
-class _temporary_sys_path:  # ruff: ignore[N801]
+class _temporary_sys_path(AbstractContextManager):
     r"""Context manager to temporarily insert a path into sys.path."""
 
     def __init__(self, path: Path) -> None:
@@ -92,7 +92,13 @@ class _temporary_sys_path:  # ruff: ignore[N801]
             self._inserted = True
         return self
 
-    def __exit__(self, exc_type, exc_value, traceback, /) -> Literal[False]:  # type: ignore[no-untyped-def]
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        traceback: TracebackType | None,
+        /,
+    ) -> Literal[False]:
         if self._inserted:
             sys.path.remove(self._path)
         return False
@@ -240,7 +246,7 @@ def get_python_files(
     files_or_pattern: Iterable[str],
     /,
     *,
-    root: Optional[Path] = None,
+    root: Path | None = None,
     raise_notfound: bool = True,
     relative_to_root: bool = True,
 ) -> list[Path]:

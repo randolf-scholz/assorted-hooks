@@ -27,7 +27,7 @@ import warnings
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 from re import Pattern
-from typing import Optional, Protocol
+from typing import Protocol
 
 from github import Github, RateLimitExceededException
 from github.Repository import Repository
@@ -188,7 +188,7 @@ def get_python_files(
     files_or_pattern: Iterable[str],
     /,
     *,
-    root: Optional[Path] = None,
+    root: Path | None = None,
     raise_notfound: bool = True,
     relative_to_root: bool = False,
 ) -> list[Path]:

@@ -68,7 +68,7 @@ def find_issues(text: str, /, *, pattern: re.Pattern) -> Iterator[IssueMatch]:
     for line_num, line in enumerate(text.splitlines()):
         for match in pattern.finditer(line):
             yield IssueMatch(
-                line=int(line_num + 1),
+                line=line_num + 1,
                 col=match.start() + 1,
                 org=match.group("org"),
                 repo=match.group("repo"),
@@ -83,7 +83,7 @@ def find_issues_in_file(path: Path, /) -> Iterator[IssueMatch]:
         for line_num, line in enumerate(file):
             for match in ISSUE_REGEX.finditer(line):
                 yield IssueMatch(
-                    line=int(line_num + 1),
+                    line=line_num + 1,
                     col=match.start() + 1,
                     org=match.group("org"),
                     repo=match.group("repo"),

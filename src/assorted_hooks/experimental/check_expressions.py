@@ -14,7 +14,7 @@ import logging
 import sys
 from collections.abc import Callable, Generator, Iterable, Sequence
 from pathlib import Path
-from typing import Optional, cast
+from typing import cast
 
 from .abstract import Error, ErrorProtocol
 
@@ -25,7 +25,7 @@ def get_python_files(
     files_or_pattern: Iterable[str],
     /,
     *,
-    root: Optional[Path] = None,
+    root: Path | None = None,
     raise_notfound: bool = True,
     relative_to_root: bool = False,
 ) -> list[Path]:
@@ -80,6 +80,8 @@ def _check_kwargs_last_node(node: ast.AST, filename: str, /) -> Generator[Error]
                         code="EX001",
                         message=f"Keyword argument {keyword.arg!r} follows a ** unpacking.",
                     )
+        case _:
+            return
 
 
 def check_kwargs_last(tree: ast.AST, /, *, filename: str) -> Generator[Error]:
@@ -139,7 +141,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             for error in check_file(file):
                 print(f"{error.filename}:{error.lineno}: {error.code} {error.message}")
                 violations += 1
-        except Exception as exc:  # ruff: ignore[BLE001]
+        except Exception as exc:
             exceptions[file] = exc
 
     print(f"{'-' * 79}\nFound {violations} violations.")

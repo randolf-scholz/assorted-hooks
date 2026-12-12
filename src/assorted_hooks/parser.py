@@ -52,7 +52,7 @@ class ArgParser:
     usage: str = NotImplemented
     description: str = NotImplemented
     epilog: str = NotImplemented
-    parents: list["ArgParser"] = NotImplemented
+    parents: list[ArgParser] = NotImplemented
     formatter_class: str = NotImplemented
     prefix_chars: str = NotImplemented
     fromfile_prefix_chars: str = NotImplemented

@@ -1,4 +1,4 @@
-"""Tests for the __all__ checker."""
+r"""Tests for the __all__ checker."""
 
 import ast
 import tempfile
@@ -56,7 +56,7 @@ def test_main_resolves_git_root_once(
 
 @pytest.fixture
 def module_file() -> Iterator[Path]:
-    """Create a module with exports that trigger both new warnings."""
+    r"""Create a module with exports that trigger both new warnings."""
     with tempfile.TemporaryDirectory(dir=Path.cwd()) as tempdir:
         path = Path(tempdir) / "module.py"
         path.write_text(

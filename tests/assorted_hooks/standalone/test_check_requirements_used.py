@@ -77,7 +77,7 @@ def test_package_mappings_share_one_metadata_scan(
     monkeypatch.setattr(
         "importlib.metadata.packages_distributions", packages_distributions
     )
-    namespace = runpy.run_path(str(hook.__file__))
+    namespace = runpy.run_path(hook.__file__)
     assert len(calls) == 1
     assert namespace["PYPI_NAMES"] == {
         "foo-bar": frozenset({"second"}),
