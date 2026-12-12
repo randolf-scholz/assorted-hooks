@@ -11,7 +11,7 @@ __all__ = [
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 
-from assorted_hooks.experimental.abstract import (
+from .abstract import (
     ASTRule,
     Check,
     CheckPlan,
