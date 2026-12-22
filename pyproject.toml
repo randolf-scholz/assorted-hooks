@@ -38,16 +38,16 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-    "mypy>=2.4.1",
-    "prek>=0.6.1",
+    "mypy>=2.5.0",
+    "prek>=0.6.2",
     "pyrefly>=1.5.3",
     "pytest>=9.2.0",
-    "ruff>=0.17.7",
+    "ruff>=0.17.8",
     "tach>=0.35.3",
-    "tombi>=1.12.0",
-    "tox-uv>=1.38.1",
-    "tox>=4.68.3",
-    "ty>=1.4.0",
+    "tombi>=1.12.1",
+    "tox-uv>=1.40.1",
+    "tox>=4.71.1",
+    "ty>=1.5.0",
 ]
 
 
@@ -71,10 +71,6 @@ check-requirements-maintained = "assorted_hooks.check_requirements_maintained:ma
 check-requirements-valid = "assorted_hooks.check_requirements_valid:main"
 check-spelling-wise-suffix = "assorted_hooks.check_spelling_wise_suffix:main"
 check-tests-mirror-source = "assorted_hooks.check_tests_mirror_source:main"
-# script hooks
-check-clean-interface = "check_clean_interface:main"
-check-requirements-used = "check_requirements_used:main"
-update-requirements = "update_requirements:main"
 
 
 [tool.tombi]
