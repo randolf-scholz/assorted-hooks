@@ -6,7 +6,7 @@ build-backend = "uv_build"
 [project]
 requires-python = ">=3.15"
 name = "assorted-hooks"
-version = "0.9.0"
+version = "0.9.1"
 authors = [{ name = "Randolf Scholz", email = "randolf.scholz@gmail.com" }]
 description = "Custom pre-commit hooks"
 
