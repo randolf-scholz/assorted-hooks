@@ -2,9 +2,9 @@
 # See https://prek.j178.dev for more information.
 #:schema https://www.schemastore.org/prek.json
 
-exclude = '\.idea/|\.vscode/'
-minimum_prek_version = "0.6.0"
-default_language_version = { python = "3.14", node = "26.13.0" }
+exclude = '(^|/)\.[^/]+/'
+minimum_prek_version = "0.6.2"
+default_language_version = { python = "3.15", node = "26.15.1" }
 
 [[repos]]
 repo = "builtin"
@@ -69,7 +69,7 @@ hooks = [
 
 [[repos]]
 repo = "https://github.com/randolf-scholz/assorted-hooks.git"
-rev = "v0.8.0"
+rev = "v0.9.1"
 hooks = [
     { id = "check-archived-hooks" },
     { id = "update-requirements" },
@@ -120,6 +120,17 @@ hooks = [
         files = "^src/|^tests/",
         entry = "mypy",
         args = ["--hide-error-context", "--hide-error-end", "--no-pretty", "--"],
+    },
+    {
+        id = "mypy-probes",
+        name = "mypy (probes)",
+        description = "Check that probes support older Python versions.",
+        language = "system",
+        require_serial = true,
+        types_or = ["python", "pyi"],
+        files = "^src/assorted_hooks/_probes/",
+        entry = "mypy",
+        args = ["--python-version=3.12", "--hide-error-context", "--no-pretty", "--"],
     },
     {
         id = "tach",

@@ -65,6 +65,32 @@
   language: python
 # endregion misc -----------------------------------------------------------------------
 
+# region project-environment ------------------------------------------------------------
+# These hooks inspect the environment of the project by running its interpreter.
+# Use `args: ["--python", "path/to/python"]` if it is not detected automatically.
+- id: check-requirements-used
+  entry: check-requirements-used
+  name: '[pyproject] Check requirements used.'
+  description: "Check that listed dependencies are used in code and vice-versa."
+  files: '^pyproject\.toml$'
+  language: python
+  types: [ toml ]
+- id: update-requirements
+  entry: update-requirements
+  name: '[pyproject] Update requirements.'
+  description: "Update dependencies to >=currently_installed."
+  files: '^pyproject\.toml$'
+  language: python
+  types: [ toml ]
+- id: check-clean-interface
+  entry: check-clean-interface
+  name: '[py] Check clean interface.'
+  description: "Check that __all__ holds all exported variables."
+  language: python
+  require_serial: true # otherwise module is loaded multiple times
+  types: [ python ]
+# endregion project-environment ---------------------------------------------------------
+
 # region online-hooks ------------------------------------------------------------------
 # These hooks require network access. Therefore they are set up to run on pre-push or manually.
 - id: check-archived-hooks
@@ -93,30 +119,6 @@
   types: [ text ]
   stages: [ pre-push, manual ]
 # endregion online-hooks ---------------------------------------------------------------
-
-# region scripts -----------------------------------------------------------------------
-- id: check-requirements-used
-  entry: src/check_requirements_used.py
-  name: '[pyproject] Check requirements used.'
-  description: "Check that listed dependencies are used in code and vice-versa."
-  files: '^pyproject\.toml$'
-  language: script
-  types: [ toml ]
-- id: update-requirements
-  entry: src/update_requirements.py
-  name: '[pyproject] Update requirements.'
-  description: "Update dependencies to >=currently_installed."
-  files: '^pyproject\.toml$'
-  language: script
-  types: [ toml ]
-- id: check-clean-interface
-  entry: src/check_clean_interface.py
-  name: '[py] Check clean interface.'
-  description: "Check that __all__ holds all exported variables."
-  language: script
-  require_serial: true # otherwise module is loaded multiple times
-  types: [ python ]
-# endregion scripts --------------------------------------------------------------------
 
 # region pyright-wrapper ---------------------------------------------------------------
 - id: pyright-concise

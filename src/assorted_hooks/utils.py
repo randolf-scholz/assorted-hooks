@@ -29,10 +29,10 @@ from pathlib import Path
 from re import Pattern
 from typing import Protocol
 
-from github import Github, RateLimitExceededException
-from github.Repository import Repository
 from packaging.requirements import InvalidRequirement, Requirement
 from packaging.utils import NormalizedName, canonicalize_name
+lazy from github import Github, RateLimitExceededException
+lazy from github.Repository import Repository
 
 
 def yield_deps(pyproject: dict, pattern: str | Pattern = "", /) -> Iterator[str]:

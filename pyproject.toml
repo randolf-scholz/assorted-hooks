@@ -6,7 +6,7 @@ build-backend = "uv_build"
 [project]
 requires-python = ">=3.15"
 name = "assorted-hooks"
-version = "0.9.1"
+version = "0.10.0"
 authors = [{ name = "Randolf Scholz", email = "randolf.scholz@gmail.com" }]
 description = "Custom pre-commit hooks"
 
@@ -21,15 +21,13 @@ classifiers = [
     "Environment :: Console",
     "Intended Audience :: Developers",
     "Operating System :: OS Independent",
-    "Programming Language :: Python :: 3.14",
-    "Programming Language :: Python :: 3.13",
-    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Utilities",
     "Typing :: Typed",
 ]
 
 dependencies = [
-    "httpx2>=2.18.1",
+    "httpx2>=2.18.2",
     "packaging>=26.4",
     "pygithub>=2.11.0",
     "typing-extensions>=4.16.0",
@@ -44,7 +42,7 @@ dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.8",
     "tach>=0.35.3",
-    "tombi>=1.12.1",
+    "tombi>=1.12.5",
     "tox-uv>=1.40.1",
     "tox>=4.71.1",
     "ty>=1.5.0",
@@ -69,6 +67,9 @@ check-archived-hooks = "assorted_hooks.check_archived_hooks:main"
 check-github-issues = "assorted_hooks.check_github_issues:main"
 check-requirements-maintained = "assorted_hooks.check_requirements_maintained:main"
 check-requirements-valid = "assorted_hooks.check_requirements_valid:main"
+check-clean-interface = "assorted_hooks.check_clean_interface:main"
+check-requirements-used = "assorted_hooks.check_requirements_used:main"
+update-requirements = "assorted_hooks.update_requirements:main"
 check-spelling-wise-suffix = "assorted_hooks.check_spelling_wise_suffix:main"
 check-tests-mirror-source = "assorted_hooks.check_tests_mirror_source:main"
 
@@ -96,6 +97,12 @@ indent-width = 4
 line-length = 88
 target-version = "py315"
 output-format = "concise"
+
+
+[tool.ruff.per-file-target-version]
+# Probes are executed by the interpreter of the inspected project.
+# Must match `requires-python` in their script metadata, which ruff ignores.
+"src/assorted_hooks/_probes/*.py" = "py312"
 
 
 [tool.ruff.format]

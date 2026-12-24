@@ -18,13 +18,16 @@
   **Example:** `__all__ = ['a', 'b', 'c']`.
 - [`check-typing`](docs/python/check_typing.md): AST-based linting rules for python type hints.
 
-### Script-Based
+### Environment-Based
 
-⚠️ These hooks may import your code. ⚠️
+These hooks run the interpreter of your project to inspect its environment. By default, `uv run --no-sync` is used
+for `uv` projects and `.venv` otherwise; use `args = ["--python", "path/to/python"]` to select a different interpreter.
+
+⚠️ `check-clean-interface` imports your code. ⚠️
 
 - [`check-clean-interface`](docs/python/check_clean_interface.md): checks that `dir(module)` is equal to `__all__` for `__init__.py` files. (imports the module)
-- [`update-requirements`](docs/python/update_requirements.md): updates `pyproject.toml` requirements to `>=%cur%`, where `%cur%` is the current version present in the local virtual environment.
-- [`check-requirements-used`](docs/python/check_requirements_used.md): checks that all declared requirements are used in the codebase (inspects `pyproject.toml`, needs access to local virtual environment).
+- [`update-requirements`](docs/python/update_requirements.md): updates `pyproject.toml` requirements to `>=%cur%`, where `%cur%` is the current version present in the project's environment.
+- [`check-requirements-used`](docs/python/check_requirements_used.md): checks that all declared requirements are used in the codebase (inspects `pyproject.toml`, needs access to the project's environment).
 - [`check-requirements-valid`](docs/python/check_requirements_valid.md): Uses [`pypa/packaging`](https://github.com/pypa/packaging) to check that all requirements are well-formed.
 - [`check-requirements-maintained`](docs/python/check_requirements_maintained.md): checks that your requirements have received updates in the last 1000 days.
 

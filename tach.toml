@@ -45,5 +45,19 @@ depends_on = []
 
 
 [[modules]]
+path = "assorted_hooks._probes"
+depends_on = []
+
+
+[[modules]]
+path = "assorted_hooks.project_env"
+depends_on = []
+
+
+[[modules]]
 path = "assorted_hooks"
-depends_on = ["assorted_hooks.utils"]
+depends_on = [
+    "assorted_hooks._probes",
+    "assorted_hooks.project_env",
+    "assorted_hooks.utils",
+]
