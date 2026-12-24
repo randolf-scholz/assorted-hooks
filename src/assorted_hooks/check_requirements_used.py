@@ -17,9 +17,7 @@ __all__ = [
     "ImportName",
     "PypiName",
     # Classes
-    "GroupedImports",
     "ProjectEnvironment",
-    "ResolvedDependencies",
     # Functions
     "check_deps",
     "check_pyproject",
@@ -27,12 +25,13 @@ __all__ = [
     "get_import_names",
     "get_imports_from_ast",
     "get_local_deps",
+    "get_local_modules",
     "get_name_pyproject",
     "get_packages",
     "get_packages_inverse",
     "get_pypi_names",
     "main",
-    "resolve_dependencies",
+    "report_problems",
     "yield_imports",
 ]
 
@@ -46,7 +45,7 @@ from collections import defaultdict, deque
 from collections.abc import Iterable, Iterator, Mapping, Sequence, Set as AbstractSet
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, NamedTuple, NewType, Self
+from typing import Any, NewType, Self
 
 from packaging.requirements import Requirement
 from packaging.utils import NormalizedName, canonicalize_name
@@ -107,31 +106,15 @@ class ProjectEnvironment:
     r"""Maps module names to the packages that provide them."""
     import_names: frozendict[PypiName, frozenset[ImportName]]
     r"""Maps package names to the modules they provide."""
-    origins: frozendict[str, Path]
-    r"""Maps module names to the directory containing the module's file, if known."""
 
     @classmethod
-    def from_command(
-        cls, command: Sequence[str], /, *, modules: AbstractSet[str]
-    ) -> Self:
-        r"""Query the environment of the given interpreter command.
-
-        Args:
-            command: The command that starts the interpreter.
-            modules: Names of the modules whose origin should be determined.
-        """
-        response = run_probe(
-            command, "inspect_environment", request={"modules": sorted(modules)}
-        )
+    def from_command(cls, command: Sequence[str], /) -> Self:
+        r"""Query the environment of the given interpreter command."""
+        response = run_probe(command, "inspect_environment")
         return cls(
             stdlib=frozenset(response["stdlib"]),
             pypi_names=get_packages(response["packages"]),
             import_names=get_packages_inverse(response["packages"]),
-            origins=frozendict({
-                name: Path(origin)
-                for name, origin in response["origins"].items()
-                if origin is not None
-            }),
         )
 
 
@@ -164,8 +147,8 @@ def get_imports_from_ast(
 
 def collect_imports(
     path: str | Path, /, *, excluded: AbstractSet[str] = frozenset()
-) -> dict[Path, frozenset[str]]:
-    r"""Collect the imported top-level modules of each file in the given path.
+) -> frozenset[str]:
+    r"""Collect the top-level modules imported by the files in the given path.
 
     Files are skipped if any part of their path is excluded.
     """
@@ -174,48 +157,27 @@ def collect_imports(
         raise FileNotFoundError(f"Invalid path: {path}")
 
     files = [path] if path.is_file() else path.rglob("*.py")
-    return {
-        file: get_imports_from_ast(ast.parse(file.read_bytes(), filename=str(file)))
-        for file in files
-        if excluded.isdisjoint(file.parts)
-    }
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class GroupedImports:
-    r"""Imported top-level modules, grouped by type.
-
-    A module is considered first-party, if the directory containing it
-    is a parent directory of the file that imports it.
-    """
-
-    first_party: frozenset[str]
-    third_party: frozenset[str]
-    stdlib: frozenset[str]
-
-    @classmethod
-    def from_imports(
-        cls, imports: Mapping[Path, AbstractSet[str]], /, *, env: ProjectEnvironment
-    ) -> Self:
-        r"""Group the imports of multiple files."""
-        first_party: set[str] = set()
-        third_party: set[str] = set()
-        stdlib: set[str] = set()
-
-        for file, names in imports.items():
-            for name in names:
-                if name in env.stdlib:
-                    stdlib.add(name)
-                elif (origin := env.origins.get(name)) and file.is_relative_to(origin):
-                    first_party.add(name)
-                else:
-                    third_party.add(name)
-
-        return cls(
-            first_party=frozenset(first_party),
-            third_party=frozenset(third_party),
-            stdlib=frozenset(stdlib),
+    return frozenset().union(
+        *(
+            get_imports_from_ast(ast.parse(file.read_bytes(), filename=str(file)))
+            for file in files
+            if excluded.isdisjoint(file.parts)
         )
+    )
+
+
+def get_local_modules(module_dir: str | Path, /) -> frozenset[str]:
+    r"""Get the names of the top-level modules in the given directory.
+
+    If the directory is itself a package, only the package is a top-level module.
+    """
+    path = Path(module_dir)
+    if (path / "__init__.py").is_file():
+        return frozenset({path.resolve().name})
+    return frozenset({
+        *(file.stem for file in path.glob("*.py")),
+        *(file.parent.name for file in path.glob("*/__init__.py")),
+    })
 
 
 def get_name_pyproject(config: dict, /) -> str:
@@ -227,165 +189,78 @@ def get_name_pyproject(config: dict, /) -> str:
             raise ValueError("No project name found in [project].")
 
 
-class ResolvedDependencies(NamedTuple):
-    r"""A named tuple containing the resolved dependencies."""
-
-    undeclared_deps: AbstractSet[ImportName]
-    r"""Dependencies that are imported but not declared."""
-    unimported_deps: AbstractSet[PypiName]
-    r"""Dependencies that are declared but not imported."""
-    imported_unknown: AbstractSet[ImportName]
-    r"""Dependencies that are imported but not recognized."""
-    declared_unknown: AbstractSet[PypiName]
-    r"""Dependencies that are declared but not recognized."""
-
-
 def _lookup[K, V](mapping: Mapping[K, AbstractSet[V]], keys: Iterable[K], /) -> set[V]:
     r"""Combine the values of all given keys, ignoring missing keys."""
     # NOTE: pyrefly does not support unpacking in comprehensions (PEP 798) yet.
     return {*mapping.get(key, ()) for key in keys}  # pyrefly: ignore[bad-return, invalid-annotation]
 
 
-def resolve_dependencies(
-    *,
-    env: ProjectEnvironment,
-    # Note: use frozenset to ensure immutability.
-    imported_deps: frozenset[ImportName],
-    declared_deps: frozenset[PypiName],
-    excluded_deps: frozenset[Any],
-    local_deps: frozenset[Any],
-    known_unimported_deps: frozenset[PypiName],  # PyPIName
-    known_undeclared_deps: frozenset[ImportName],  # ImportName
-) -> ResolvedDependencies:
-    r"""Check the dependencies of a module.
-
-    Args:
-        env: The environment of the project.
-        imported_deps: The imported dependencies.
-        declared_deps: The declared dependencies.
-        excluded_deps: Dependencies to exclude, no matter what.
-        local_deps: The local dependencies.
-        known_unimported_deps: Dependencies to exclude from the declared dependencies.
-        known_undeclared_deps: Dependencies to exclude from the imported dependencies.
-    """
-    __logger__.debug(
-        f"\nResolving:"
-        f"\n\timported_deps={sorted(imported_deps)}"
-        f"\n\tdeclared_deps={sorted(declared_deps)}"
-        f"\n\texcluded_deps={sorted(excluded_deps)}"
-        f"\n\tlocal_deps={sorted(local_deps)}"
-        f"\n\tknown_unimported_deps={sorted(known_unimported_deps)}"
-        f"\n\tknown_undeclared_deps={sorted(known_undeclared_deps)}"
-    )
-
-    # parse the exclusions
-    excluded_imports: frozenset[Any] = excluded_deps | known_undeclared_deps
-    excluded_declarations: frozenset[Any] = excluded_deps | known_unimported_deps
-    imported_excluded: set[ImportName] = {
-        *(excluded_imports & env.pypi_names.keys()),
-        *_lookup(env.import_names, excluded_imports),
-    }
-    declared_excluded: set[PypiName] = {
-        *(excluded_declarations & env.import_names.keys()),
-        *_lookup(env.pypi_names, excluded_declarations),
-    }
-    # map the imported dependencies to their pip-package names
-    declared: frozenset[PypiName] = declared_deps - declared_excluded
-    imported: frozenset[ImportName] = imported_deps - imported_excluded
-    local: frozenset[Any] = local_deps
-
-    imported_known = imported & env.pypi_names.keys()
-    declared_known = declared & env.import_names.keys()
-
-    imported_unknown = imported - (imported_known | local)
-    declared_unknown = declared - (declared_known | local)
-
-    # NOTE: one name can have multiple results, as multiple PyPI packages can map to the same module.
-    pypi_names_of_imported = _lookup(env.pypi_names, imported_known)
-    import_names_of_declared = _lookup(env.import_names, declared_known)
-
-    undeclared_deps = imported - (
-        import_names_of_declared | imported_excluded | local_deps
-    )
-    unimported_deps = declared - (
-        pypi_names_of_imported | declared_excluded | local_deps
-    )
-
-    __logger__.debug(
-        f"\nResolved dependencies:"
-        f"\n\tlocal:                   {sorted(local)}"
-        "\n\t---------------------------"
-        f"\n\timported:                {sorted(imported)}"
-        f"\n\timported and known:      {sorted(imported_known)}"
-        f"\n\timported and excluded:   {sorted(imported_excluded)}"
-        f"\n\tdeclared packages:       {sorted(import_names_of_declared)}"
-        "\n\t---------------------------"
-        f"\n\tdeclared:                {sorted(declared)}"
-        f"\n\tdeclared and known:      {sorted(declared_known)}"
-        f"\n\tdeclared and excluded:   {sorted(declared_excluded)}"
-        f"\n\timported packages:       {sorted(pypi_names_of_imported)}"
-        "\n\t---------------------------"
-        f"\n\timported but undeclared: {sorted(undeclared_deps)}"
-        f"\n\tdeclared but unimported: {sorted(unimported_deps)}"
-        f"\n\tdeclared but unknown:    {sorted(declared_unknown)}"
-        f"\n\timported but unknown:    {sorted(imported_unknown)}"
-    )
-
-    return ResolvedDependencies(
-        undeclared_deps=undeclared_deps,
-        unimported_deps=unimported_deps,
-        imported_unknown=imported_unknown,
-        declared_unknown=declared_unknown,
-    )
-
-
 def check_deps(
     *,
     env: ProjectEnvironment,
-    declared_deps: frozenset[PypiName],
     imported_deps: frozenset[ImportName],
-    excluded_deps: frozenset[NormalizedName],
-    local_deps: frozenset[NormalizedName],
-    known_unimported_deps: frozenset[PypiName],
-    known_undeclared_deps: frozenset[ImportName],
+    declared_deps: frozenset[PypiName],
+    local_deps: frozenset[Any],
+    known_undeclared_deps: frozenset[Any],
+    known_unimported_deps: frozenset[Any],
     # flags
     error_on_undeclared_deps: bool = True,
     error_on_unimported_deps: bool = True,
     error_on_unknown_imported: bool = True,
     error_on_unknown_declared: bool = True,
-) -> int:
-    r"""Check the dependencies of a module."""
-    resolved_deps = resolve_dependencies(
-        env=env,
-        declared_deps=declared_deps,
-        imported_deps=imported_deps,
-        excluded_deps=excluded_deps,
-        local_deps=local_deps,
-        known_undeclared_deps=known_undeclared_deps,
-        known_unimported_deps=known_unimported_deps,
+) -> dict[str, AbstractSet[str]]:
+    r"""Compare the imported dependencies with the declared dependencies.
+
+    Args:
+        env: The environment of the project.
+        imported_deps: The imported dependencies.
+        declared_deps: The declared dependencies.
+        local_deps: The modules that belong to the project itself.
+        known_undeclared_deps: Dependencies to exclude from the imported dependencies.
+        known_unimported_deps: Dependencies to exclude from the declared dependencies.
+        error_on_undeclared_deps: Report imported, but undeclared dependencies.
+        error_on_unimported_deps: Report declared, but unimported dependencies.
+        error_on_unknown_imported: Report imported dependencies that are not installed.
+        error_on_unknown_declared: Report declared dependencies that are not installed.
+
+    Returns:
+        The names of the offending dependencies for each kind of problem.
+    """
+    # Exclusions can be given as the name of either the module or the package.
+    imported = imported_deps - {
+        *(known_undeclared_deps & env.pypi_names.keys()),
+        *_lookup(env.import_names, known_undeclared_deps),
+    }
+    declared = declared_deps - {
+        *(known_unimported_deps & env.import_names.keys()),
+        *_lookup(env.pypi_names, known_unimported_deps),
+    }
+    # NOTE: multiple packages can provide the same module, and vice versa.
+    imported_packages = _lookup(env.pypi_names, imported)
+    declared_modules = _lookup(env.import_names, declared)
+
+    __logger__.debug(
+        f"\n\tlocal:             {sorted(local_deps)}"
+        f"\n\timported:          {sorted(imported)}"
+        f"\n\timported packages: {sorted(imported_packages)}"
+        f"\n\tdeclared:          {sorted(declared)}"
+        f"\n\tdeclared modules:  {sorted(declared_modules)}"
+        f"\n\tknown undeclared:  {sorted(known_undeclared_deps)}"
+        f"\n\tknown unimported:  {sorted(known_unimported_deps)}"
     )
-    undeclared_deps = resolved_deps.undeclared_deps
-    unimported_deps = resolved_deps.unimported_deps
-    unknown_imports = resolved_deps.imported_unknown
-    unknown_declars = resolved_deps.declared_unknown
 
-    violations = 0
-
-    if undeclared_deps and error_on_undeclared_deps:
-        violations += 1
-        print(f"Detected undeclared dependencies: {undeclared_deps}")
-    if unimported_deps and error_on_unimported_deps:
-        violations += 1
-        print(f"Detected unused dependencies: {unimported_deps}")
-    if unknown_imports and error_on_unknown_imported:
-        violations += 1
-        print(f"Detected unknown imports: {unknown_imports}")
-    if unknown_declars and error_on_unknown_declared:
-        violations += 1
-        print(f"Detected unknown declarations: {unknown_declars}")
-
-    return violations
-    # endregion check project dependencies ---------------------------------------------
+    problems: dict[str, AbstractSet[str]] = {}
+    if error_on_undeclared_deps:
+        problems["undeclared dependencies"] = imported - declared_modules - local_deps
+    if error_on_unimported_deps:
+        problems["unused dependencies"] = declared - imported_packages - local_deps
+    if error_on_unknown_imported:
+        problems["unknown imports"] = imported - env.pypi_names.keys() - local_deps
+    if error_on_unknown_declared:
+        problems["unknown declarations"] = (
+            declared - env.import_names.keys() - local_deps
+        )
+    return problems
 
 
 def get_local_deps(config: dict, /) -> frozenset[NormalizedName]:
@@ -397,17 +272,23 @@ def get_local_deps(config: dict, /) -> frozenset[NormalizedName]:
     References:
         PEP 794 – Import Name Metadata: https://peps.python.org/pep-0794/
     """
-    if (import_names := config.get("project", {}).get("import-names")) is not None:
-        assert isinstance(import_names, list), "Expected 'import-names' to be a list."
-        return get_canonical_names(import_names)
-    if (
-        import_namespaces := config.get("project", {}).get("import-namespaces")
-    ) is not None:
-        assert isinstance(import_namespaces, list), (
-            "Expected 'import-namespaces' to be a list."
-        )
-        return get_canonical_names(import_namespaces)
-    return frozenset({canonicalize_name(get_name_pyproject(config))})
+    project = config.get("project", {})
+    for key in ("import-names", "import-namespaces"):
+        if (names := project.get(key)) is not None:
+            assert isinstance(names, list), f"Expected {key!r} to be a list."
+            # Names can be marked as private, for example "_module; private".
+            return get_canonical_names(name.split(";")[0].strip() for name in names)
+    return get_canonical_names([get_name_pyproject(config)])
+
+
+def report_problems(problems: Mapping[str, AbstractSet[str]], /) -> int:
+    r"""Print all problems and return the number of violations."""
+    violations = 0
+    for kind, names in problems.items():
+        if names:
+            violations += 1
+            print(f"Detected {kind}: {sorted(names)}")
+    return violations
 
 
 def check_pyproject(
@@ -436,7 +317,6 @@ def check_pyproject(
 
     The command must start the interpreter of the project, see `resolve_interpreter`.
     """
-    violations: int
     if not Path(module_dir).is_dir():
         raise FileNotFoundError(f"{module_dir} is not a directory.")
     if not (tests_dir is None or Path(tests_dir).is_dir()):
@@ -445,48 +325,37 @@ def check_pyproject(
     with open(pyproject_file, "rb") as file:
         config = tomllib.load(file)
 
-    # get the normalized project name
     project_name = canonicalize_name(get_name_pyproject(config))
     testdir_name = canonicalize_name(Path(tests_dir).stem) if tests_dir else None
-
-    excluded_deps = get_canonical_names(exclude)
-    excluded_subdirs = set() if testdir_name is None else {testdir_name}
-
-    # query the project's environment once, for all imports
-    module_imports = collect_imports(module_dir, excluded=excluded_subdirs)
-    test_imports: dict[Path, frozenset[str]] = (
-        {} if tests_dir is None else collect_imports(tests_dir)
-    )
-    env = ProjectEnvironment.from_command(
-        command,
-        modules=frozenset().union(*module_imports.values(), *test_imports.values()),
-    )
+    env = ProjectEnvironment.from_command(command)
 
     # check project dependencies -------------------------------------------------------
     __logger__.debug("----- Checking MODULE DIR %s -----", module_dir)
 
-    main_requirements = get_requirements_from_pyproject(config)
-    detected_deps = GroupedImports.from_imports(module_imports, env=env)
-    declared_deps = get_pypi_names(main_requirements)
-    imported_deps = get_import_names(detected_deps.third_party)
-    local_deps = get_local_deps(config)
-    known_unimported_deps = get_pypi_names(known_unimported)
-    known_undeclared_deps = get_import_names(known_undeclared)
+    excluded_subdirs = set() if testdir_name is None else {testdir_name}
+    module_imports = collect_imports(module_dir, excluded=excluded_subdirs)
+    imported_deps = get_import_names(module_imports - env.stdlib)
+    declared_deps = get_pypi_names(get_requirements_from_pyproject(config))
+    local_deps = get_local_deps(config) | get_import_names(
+        get_local_modules(module_dir)
+    )
+    known_undeclared_deps = get_canonical_names([*exclude, *known_undeclared])
+    known_unimported_deps = get_canonical_names([*exclude, *known_unimported])
 
-    violations = check_deps(
+    problems = check_deps(
         env=env,
         imported_deps=imported_deps,
         declared_deps=declared_deps,
-        excluded_deps=excluded_deps,
         local_deps=local_deps,
-        known_unimported_deps=known_unimported_deps,
         known_undeclared_deps=known_undeclared_deps,
+        known_unimported_deps=known_unimported_deps,
         # flags
         error_on_undeclared_deps=error_on_undeclared_deps,
         error_on_unimported_deps=error_on_unimported_deps,
         error_on_unknown_imported=error_on_unknown_imported,
         error_on_unknown_declared=error_on_unknown_declared,
     )
+    violations = report_problems(problems)
 
     # check test dependencies ----------------------------------------------------------
     if tests_dir is None:
@@ -494,36 +363,37 @@ def check_pyproject(
 
     __logger__.debug("----- Checking TEST DIR %s -----", testdir_name)
 
-    test_requirements = get_dev_requirements_from_pyproject(config, "test")
-    detected_test_deps = GroupedImports.from_imports(test_imports, env=env)
-    imported_test_deps = get_import_names(detected_test_deps.third_party)
-    declared_test_deps = get_pypi_names(test_requirements)
-    local_test_deps = local_deps | ({testdir_name} if testdir_name else set())
-    known_unimported_test_deps = get_pypi_names(known_unimported_test)
-    known_undeclared_test_deps = get_import_names(known_undeclared_test)
+    imported_test_deps = get_import_names(collect_imports(tests_dir) - env.stdlib)
+    declared_test_deps = get_pypi_names(
+        get_dev_requirements_from_pyproject(config, "test")
+    )
 
     # check for superfluous test dependencies
-    superfluous_test_deps = (declared_test_deps & declared_deps) - {project_name}
-    if superfluous_test_deps and error_on_superfluous_test_deps:
-        violations += 1
-        print(f"Detected superfluous dependencies: {sorted(superfluous_test_deps)}")
+    if error_on_superfluous_test_deps:
+        superfluous = (declared_test_deps & declared_deps) - {project_name}
+        violations += report_problems({"superfluous dependencies": superfluous})
 
-    violations += check_deps(
+    # NOTE: tests can also use the dependencies of the project.
+    test_problems = check_deps(
         env=env,
-        imported_deps=imported_test_deps | imported_deps,  # use both
-        declared_deps=declared_test_deps | declared_deps,  # use both
-        excluded_deps=excluded_deps,
-        local_deps=local_test_deps | local_deps,  # use both
-        known_unimported_deps=known_unimported_test_deps | known_unimported_deps,
-        known_undeclared_deps=known_undeclared_test_deps | known_undeclared_deps,
+        imported_deps=imported_test_deps | imported_deps,
+        declared_deps=declared_test_deps | declared_deps,
+        local_deps=local_deps | excluded_subdirs,
+        known_undeclared_deps=known_undeclared_deps
+        | get_canonical_names(known_undeclared_test),
+        known_unimported_deps=known_unimported_deps
+        | get_canonical_names(known_unimported_test),
         # flags
         error_on_undeclared_deps=error_on_undeclared_test_deps,
         error_on_unimported_deps=error_on_unimported_test_deps,
         error_on_unknown_imported=error_on_unknown_test_imported,
         error_on_unknown_declared=error_on_unknown_test_declared,
     )
-
-    return violations
+    # Do not repeat the problems that were already reported for the project.
+    return violations + report_problems({
+        kind: names - problems.get(kind, frozenset())
+        for kind, names in test_problems.items()
+    })
 
 
 def main(argv: Sequence[str] | None = None) -> None:

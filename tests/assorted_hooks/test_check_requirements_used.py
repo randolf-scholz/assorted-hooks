@@ -10,10 +10,7 @@ from typing import Literal
 import pytest
 
 from assorted_hooks import check_requirements_used as hook, project_env, utils
-from assorted_hooks._probes.inspect_environment import (
-    EnvironmentRequest,
-    EnvironmentResponse,
-)
+from assorted_hooks._probes.inspect_environment import EnvironmentResponse
 
 
 def test_standard_dependency_configuration_only() -> None:
@@ -80,19 +77,87 @@ def test_package_mappings_keep_aliases() -> None:
     }
 
 
-def test_imports_are_grouped(tmp_path: Path) -> None:
-    project = tmp_path / "project"
-    env = hook.ProjectEnvironment(
-        stdlib=frozenset({"os"}),
-        pypi_names=frozendict(),
-        import_names=frozendict(),
-        origins=frozendict({"project": project, "installed": tmp_path / "venv"}),
+@pytest.mark.parametrize(
+    ("module_dir", "expected"),
+    [("src", {"package", "module"}), ("src/package", {"package"})],
+)
+def test_local_modules(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, module_dir: str, expected: set[str]
+) -> None:
+    package = tmp_path / "src" / "package"
+    package.mkdir(parents=True)
+    (tmp_path / "src" / "data").mkdir()
+    (tmp_path / "src" / "module.py").touch()
+    (package / "__init__.py").touch()
+    # Does not shadow the third-party package of the same name.
+    (package / "numpy.py").touch()
+    monkeypatch.chdir(tmp_path)
+    assert hook.get_local_modules(module_dir) == expected
+    assert hook.get_local_modules(tmp_path / module_dir) == expected
+
+
+@pytest.mark.parametrize(
+    ("metadata", "expected"),
+    [
+        ({}, {"my-project"}),
+        (
+            {"import-names": ["foo", "_bar; private", "baz ;private"]},
+            {"foo", "-bar", "baz"},
+        ),
+        ({"import-names": []}, set()),
+        ({"import-namespaces": ["space"]}, {"space"}),
+    ],
+)
+def test_local_deps(metadata: dict, expected: set[str]) -> None:
+    config = {"project": {"name": "My_Project"} | metadata}
+    assert hook.get_local_deps(config) == expected
+
+
+@pytest.fixture
+def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    r"""Create a project with undeclared dependencies in both modules and tests."""
+    for name, source in {
+        "src/first/__init__.py": "import second, packaging, missing_module\n",
+        "src/second.py": "",
+        "tests/test_first.py": "import first, second, pytest, missing_module\n",
+        "pyproject.toml": '[project]\nname = "first"\ndependencies = ["tomlkit"]\n'
+        '[dependency-groups]\ntest = ["ruff"]\n',
+    }.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(source)
+    monkeypatch.chdir(tmp_path)
+    return tmp_path
+
+
+def test_problems_are_reported_once(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pyproject = project / "pyproject.toml"
+    assert hook.check_pyproject(pyproject, command=[sys.executable]) == 4
+    assert capsys.readouterr().out.splitlines() == [
+        "Detected undeclared dependencies: ['missing-module', 'packaging']",
+        "Detected unused dependencies: ['tomlkit']",
+        "Detected unknown imports: ['missing-module']",
+        "Detected undeclared dependencies: ['pytest']",
+    ]
+
+
+def test_problems_ignored_for_modules_are_reported_for_tests(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    violations = hook.check_pyproject(
+        project / "pyproject.toml",
+        command=[sys.executable],
+        error_on_undeclared_deps=False,
+        error_on_unimported_deps=False,
+        error_on_unknown_imported=False,
     )
-    names = frozenset({"os", "project", "installed", "missing"})
-    result = hook.GroupedImports.from_imports({project / "file.py": names}, env=env)
-    assert result.stdlib == {"os"}
-    assert result.first_party == {"project"}
-    assert result.third_party == {"installed", "missing"}
+    assert violations == 2
+    assert capsys.readouterr().out.splitlines() == [
+        "Detected undeclared dependencies: ['missing-module', 'packaging', 'pytest']",
+        "Detected unknown imports: ['missing-module']",
+    ]
 
 
 def test_environment_is_queried_once(
@@ -108,20 +173,19 @@ def test_environment_is_queried_once(
         '[dependency-groups]\ntest = ["pytest"]\n'
     )
     monkeypatch.chdir(tmp_path)
-    requests: list[object] = []
+    probes: list[str] = []
 
     def run_probe(
         command: Sequence[str],
         probe: Literal["inspect_environment"],
         /,
-        request: EnvironmentRequest,
     ) -> EnvironmentResponse:
-        requests.append(request)
-        return project_env.run_probe(command, probe, request=request)
+        probes.append(probe)
+        return project_env.run_probe(command, probe)
 
     monkeypatch.setattr(hook, "run_probe", run_probe)
     assert hook.check_pyproject("pyproject.toml", command=[sys.executable]) == 0
-    assert requests == [{"modules": ["packaging", "pytest"]}]
+    assert probes == ["inspect_environment"]
 
 
 def test_imports_in_unfamiliar_container() -> None:

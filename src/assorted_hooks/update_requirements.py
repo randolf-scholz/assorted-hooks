@@ -41,7 +41,7 @@ from .project_env import add_python_argument, resolve_interpreter, run_probe
 
 def get_installed_versions(command: Sequence[str], /) -> dict[NormalizedName, str]:
     r"""Get the versions of all packages that are visible to the given interpreter."""
-    response = run_probe(command, "inspect_environment", request={"modules": []})
+    response = run_probe(command, "inspect_environment")
     return {
         canonicalize_name(name): version
         for name, version in response["installed"].items()

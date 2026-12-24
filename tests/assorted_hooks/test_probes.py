@@ -73,12 +73,9 @@ def python(request: pytest.FixtureRequest) -> str:
 
 
 def test_inspect_environment(python: str) -> None:
-    response = run_probe(
-        [python], "inspect_environment", request={"modules": ["json", "missing"]}
-    )
+    response = run_probe([python], "inspect_environment")
     assert response.keys() == EnvironmentResponse.__annotations__.keys()
     assert "json" in response["stdlib"]
-    assert response["origins"] == {"missing": None}
 
 
 def test_inspect_modules(python: str, tmp_path: Path) -> None:
@@ -112,4 +109,4 @@ def test_unsupported_version(tmp_path: Path) -> None:
     python.chmod(0o755)
     message = r"Python 3\.11\.4 is not supported, the project needs >=3\.12"
     with pytest.raises(ProjectEnvironmentError, match=message):
-        run_probe([str(python)], "inspect_environment", request={"modules": []})
+        run_probe([str(python)], "inspect_environment")

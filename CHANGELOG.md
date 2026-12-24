@@ -9,6 +9,8 @@
   - `update-requirements` no longer changes requirements that exclude the installed version, like `package>=1,<2`,
     and now also updates lower bounds that are not listed first, like `package<3,>=1`.
   - `update-requirements` now uses `tomlkit`, and supports all TOML layouts, like `project.dependencies = [...]`.
+  - `check-requirements-used` no longer reports modules in `--module-dir` as undeclared, supports private names in
+    `import-names`, like `"module; private"`, and reports each problem only once.
   - The `--silent` option of `check-requirements-used` has no effect anymore.
 - 2024-11-16: Refactoring
 - 2024-11-07: Added `check-archived-hooks` hook.

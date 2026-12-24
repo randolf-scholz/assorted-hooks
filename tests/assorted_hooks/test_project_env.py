@@ -14,7 +14,6 @@ from assorted_hooks import (
     update_requirements,
 )
 from assorted_hooks.project_env import (
-    PROBES,
     ProjectEnvironmentError,
     get_subprocess_env,
     resolve_interpreter,
@@ -124,19 +123,6 @@ def test_subprocess_env_hides_own_environment(monkeypatch: pytest.MonkeyPatch) -
     assert not {"VIRTUAL_ENV", "PYTHONHOME"} & env.keys()
 
 
-def test_module_origins() -> None:
-    names = ["ast", "assorted_hooks", "inspect_modules", "does_not_exist"]
-    response = run_probe(
-        [sys.executable], "inspect_environment", request={"modules": names}
-    )
-    assert response["origins"] == {
-        "assorted_hooks": str(PROBES.parent),
-        # The directory of the probes is not importable.
-        "inspect_modules": None,
-        "does_not_exist": None,
-    }
-
-
 @pytest.fixture(scope="module")
 def foreign_python(tmp_path_factory: pytest.TempPathFactory) -> Path:
     r"""Create an environment with a package that is unavailable to the hooks."""
@@ -192,4 +178,4 @@ def test_failing_interpreter(tmp_path: Path) -> None:
     python.write_text("#!/bin/sh\necho broken interpreter >&2\nexit 3\n")
     python.chmod(0o755)
     with pytest.raises(ProjectEnvironmentError, match="broken interpreter"):
-        run_probe([str(python)], "inspect_environment", request={"modules": []})
+        run_probe([str(python)], "inspect_environment")

@@ -33,7 +33,7 @@ from typing import Any, Literal, overload
 
 from packaging.specifiers import SpecifierSet
 
-from ._probes.inspect_environment import EnvironmentRequest, EnvironmentResponse
+from ._probes.inspect_environment import EnvironmentResponse
 from ._probes.inspect_modules import ModuleError, ModuleInfo, ModulesRequest
 
 type Probe = Literal["inspect_environment", "inspect_modules"]
@@ -178,7 +178,6 @@ def run_probe(
     command: Sequence[str],
     probe: Literal["inspect_environment"],
     /,
-    request: EnvironmentRequest,
     *,
     silent: bool = ...,
 ) -> EnvironmentResponse: ...
@@ -195,7 +194,7 @@ def run_probe(
     command: Sequence[str],
     probe: Probe,
     /,
-    request: Mapping[str, object],
+    request: Mapping[str, object] | None = None,
     *,
     silent: bool = False,
 ) -> Any:
@@ -204,7 +203,7 @@ def run_probe(
     Args:
         command: The command that starts the interpreter.
         probe: The name of the probe.
-        request: The data that is sent to the probe.
+        request: The data that is sent to the probe, if it needs any.
         silent: Whether to hide other output of the probe, unless it fails.
     """
     process = subprocess.run(
