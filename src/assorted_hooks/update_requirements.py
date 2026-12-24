@@ -20,23 +20,23 @@ __all__ = [
     "check_file",
     "get_installed_versions",
     "main",
-    "replace_requirements",
     "update_requirement",
+    "yield_dependency_arrays",
 ]
 
 import argparse
 import re
-import tomllib
-from collections.abc import Mapping, Sequence
-from itertools import chain
+from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 
+import tomlkit
 from packaging.requirements import Requirement
 from packaging.utils import NormalizedName, canonicalize_name
 from packaging.version import Version
+from tomlkit import TOMLDocument
+from tomlkit.items import Array, String
 
 from .project_env import add_python_argument, resolve_interpreter, run_probe
-from .utils import yield_deps, yield_dev_deps
 
 
 def get_installed_versions(command: Sequence[str], /) -> dict[NormalizedName, str]:
@@ -71,23 +71,13 @@ def update_requirement(
     return requirement
 
 
-def replace_requirements(text: str, /, *, updates: Mapping[str, str]) -> str:
-    r"""Replace requirements in the standard dependency tables of a pyproject.toml file.
-
-    Everything else is preserved, including comments and the configuration of tools.
-    """
-    header = r"\s*\[\s*(project(\s*\.\s*optional-dependencies)?|dependency-groups)\s*\]"
-    # Ignore markers, since they can contain quotes that are escaped in the file.
-    prefixes = {
-        old.partition(";")[0]: new.partition(";")[0] for old, new in updates.items()
-    }
-    pattern = rf"""(?<=["'])({"|".join(map(re.escape, prefixes))})(?=["';])"""
-    return "".join(
-        re.sub(pattern, lambda match: prefixes[match[0]], section)
-        if re.match(header, section)
-        else section
-        for section in re.split(r"(?m)(?=^[ \t]*\[)", text)
-    )
+def yield_dependency_arrays(config: TOMLDocument, /) -> Iterator[Array]:
+    r"""Yield all arrays of requirements, excluding the configuration of tools."""
+    project = config.get("project", {})
+    if "dependencies" in project:
+        yield project["dependencies"]
+    yield from project.get("optional-dependencies", {}).values()
+    yield from config.get("dependency-groups", {}).values()
 
 
 def check_file(
@@ -100,18 +90,25 @@ def check_file(
 ) -> int:
     r"""Update the dependencies in pyproject.toml."""
     path = Path(filepath)
-    text = path.read_text()
 
     if debug:
         print(f"Processing {str(path)!r}")
         print(f"Installed packages: {dict(installed)}")
 
-    config = tomllib.loads(text)
-    updates = {
-        old: new
-        for old in chain(yield_deps(config), yield_dev_deps(config))
-        if (new := update_requirement(old, installed=installed)) != old
-    }
+    # NOTE: tomlkit preserves the formatting and comments of the file.
+    config = tomlkit.parse(path.read_text())
+    updates: dict[str, str] = {}
+    for array in yield_dependency_arrays(config):
+        for index, old in enumerate(array):
+            # Skip include directives such as {include-group = "lint"}.
+            if not isinstance(old, String):
+                continue
+            new = update_requirement(old, installed=installed)
+            if new != old:
+                updates[old] = new
+                is_literal = old.as_string().startswith("'")
+                array[index] = tomlkit.string(new, literal=is_literal)
+
     if not updates:
         return 0
 
@@ -120,7 +117,7 @@ def check_file(
         print(f"{old!r:<{width}} -> {new!r}")
 
     if autofix:
-        path.write_text(replace_requirements(text, updates=updates))
+        path.write_text(tomlkit.dumps(config))
 
     return 1
 

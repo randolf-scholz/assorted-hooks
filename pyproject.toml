@@ -30,7 +30,7 @@ dependencies = [
     "httpx2>=2.18.2",
     "packaging>=26.4",
     "pygithub>=2.11.0",
-    "typing-extensions>=4.16.0",
+    "tomlkit>=0.15.3",
 ]
 
 

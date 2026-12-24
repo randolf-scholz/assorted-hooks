@@ -124,3 +124,32 @@ def test_formatting_of_file_is_preserved(tmp_path: Path) -> None:
     assert update_requirements.check_file(path, installed=installed) == 1
     assert path.read_text() == text.replace("1.0.1", "2.0").replace("1.0", "2.0")
     assert update_requirements.check_file(path, installed=installed) == 0
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        'project.dependencies = ["a>=1.0"]\n',
+        'project = {dependencies = ["a>=1.0"]}\n',
+        '["project"]\ndependencies = ["a>=1.0"]\n',
+        '[project]\noptional-dependencies.x = ["a>=1.0"]\n',
+        # tables that are defined out of order
+        '[project]\nname = "x"\n[tool.y]\n[project.optional-dependencies]\nz = ["a>=1.0"]\n',
+    ],
+)
+def test_alternative_layouts(tmp_path: Path, text: str) -> None:
+    path = tmp_path / "pyproject.toml"
+    path.write_text(text)
+    installed = {canonicalize_name("a"): "2.0"}
+    assert update_requirements.check_file(path, installed=installed) == 1
+    assert path.read_text() == text.replace("1.0", "2.0")
+    assert update_requirements.check_file(path, installed=installed) == 0
+
+
+def test_other_strings_are_preserved(tmp_path: Path) -> None:
+    other = '[project]\nkeywords = ["a>=1.0"]\n# "a>=1.0"\n'
+    path = tmp_path / "pyproject.toml"
+    path.write_text(other + 'dependencies = ["a>=1.0"]\n')
+    installed = {canonicalize_name("a"): "2.0"}
+    assert update_requirements.check_file(path, installed=installed) == 1
+    assert path.read_text() == other + 'dependencies = ["a>=2.0"]\n'
