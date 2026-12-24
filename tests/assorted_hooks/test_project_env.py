@@ -11,7 +11,6 @@ import pytest
 from assorted_hooks import (
     check_clean_interface,
     check_requirements_used,
-    project_env,
     update_requirements,
 )
 from assorted_hooks.project_env import (
@@ -192,5 +191,5 @@ def test_failing_interpreter(tmp_path: Path) -> None:
     python = tmp_path / "python"
     python.write_text("#!/bin/sh\necho broken interpreter >&2\nexit 3\n")
     python.chmod(0o755)
-    with pytest.raises(project_env.ProjectEnvironmentError, match="broken interpreter"):
+    with pytest.raises(ProjectEnvironmentError, match="broken interpreter"):
         run_probe([str(python)], "inspect_environment", request={"modules": []})

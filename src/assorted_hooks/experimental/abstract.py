@@ -70,7 +70,7 @@ class Check[**Params](Protocol):
     r"""Yield errors from a check with the given parameter list."""
 
     def __call__(
-        self, *args: Params.args, **kwargs: Params.kwargs
+        self, /, *args: Params.args, **kwargs: Params.kwargs
     ) -> Generator[ErrorProtocol]: ...
 
 

@@ -4,19 +4,22 @@
 # ///
 r"""Import modules in the running interpreter and report their interface.
 
-Request: `{"files": [<path>, ...], "load_silent": <bool>}`
+Reads a `ModulesRequest` and writes a list containing a `ModuleInfo` or `ModuleError`
+for each file. Any output of the imported modules is sent to stderr.
 
 See `assorted_hooks._probes` for the restrictions that apply to this file.
 """
 
 __all__ = [
+    "ModuleError",
+    "ModuleInfo",
+    "ModulesRequest",
     "find_import_root",
     "get_imported_submodules",
     "inspect_file",
     "load_module",
     "main",
     "module_name_from_path",
-    "redirect_output",
     "temporary_sys_path",
 ]
 
@@ -29,6 +32,39 @@ import types
 from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import TypedDict
+
+
+class ModulesRequest(TypedDict):
+    r"""The input of this probe."""
+
+    files: list[str]
+    r"""The paths of the modules to import."""
+
+
+class ModuleError(TypedDict):
+    r"""Describes a module that could not be imported."""
+
+    error: str
+    r"""The formatted traceback."""
+
+
+class ModuleInfo(TypedDict):
+    r"""Describes a module that was imported successfully."""
+
+    error: None
+    r"""Distinguishes this type from `ModuleError`."""
+    file: str
+    r"""The file from which the module was loaded."""
+    is_package: bool
+    names: list[str]
+    r"""The keys of `vars(module)`."""
+    dir_names: list[str]
+    r"""The result of `dir(module)`."""
+    exports: list[str] | None
+    r"""The contents of `__all__`, or `None` if it does not exist."""
+    submodules: list[str]
+    r"""The names that refer to submodules of the current package."""
 
 
 def find_import_root(path: Path, /) -> Path:
@@ -61,29 +97,6 @@ def temporary_sys_path(path: Path, /) -> Generator[None]:
     finally:
         if entry in sys.path:
             sys.path.remove(entry)
-
-
-@contextmanager
-def redirect_output(*, silent: bool) -> Generator[None]:
-    r"""Send stdout to stderr, or discard both, including output of C extensions."""
-    sys.stdout.flush()
-    sys.stderr.flush()
-    saved = os.dup(1), os.dup(2)
-    try:
-        if silent:
-            devnull = os.open(os.devnull, os.O_WRONLY)
-            os.dup2(devnull, 1)
-            os.dup2(devnull, 2)
-            os.close(devnull)
-        else:
-            os.dup2(2, 1)
-        yield
-    finally:
-        sys.stdout.flush()
-        sys.stderr.flush()
-        for target, fd in enumerate(saved, start=1):
-            os.dup2(fd, target)
-            os.close(fd)
 
 
 def load_module(path: Path, /) -> types.ModuleType:
@@ -123,7 +136,7 @@ def get_imported_submodules(module: types.ModuleType, /) -> set[str]:
     return submodules
 
 
-def inspect_file(file: str, /) -> dict[str, object]:
+def inspect_file(file: str, /) -> ModuleInfo | ModuleError:
     r"""Import a file and describe the resulting module."""
     try:
         module = load_module(Path(file))
@@ -132,7 +145,8 @@ def inspect_file(file: str, /) -> dict[str, object]:
         dir_names = dir(module)
         exports = getattr(module, "__all__", None)
         return {
-            "file": module.__file__,
+            "error": None,
+            "file": str(module.__file__),
             "is_package": hasattr(module, "__path__"),
             "names": names,
             "dir_names": dir_names,
@@ -149,13 +163,12 @@ def main() -> None:
     here = Path(__file__).resolve().parent
     sys.path[:] = [p for p in sys.path if not p or Path(p).resolve() != here]
 
-    request = json.load(sys.stdin)
-    # Reserve the real stdout for the response, even for output during shutdown.
+    request: ModulesRequest = json.load(sys.stdin)
+    # Reserve the real stdout for the response, and send all other output to stderr.
+    # `contextlib.redirect_stdout` does not affect C extensions and subprocesses.
     with os.fdopen(os.dup(1), "w") as response:
         os.dup2(2, 1)
-        with redirect_output(silent=request["load_silent"]):
-            result = [inspect_file(file) for file in request["files"]]
-        json.dump(result, response)
+        json.dump([inspect_file(file) for file in request["files"]], response)
 
 
 if __name__ == "__main__":

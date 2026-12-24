@@ -10,6 +10,8 @@ from typing import get_args
 
 import pytest
 
+from assorted_hooks._probes.inspect_environment import EnvironmentResponse
+from assorted_hooks._probes.inspect_modules import ModuleInfo
 from assorted_hooks.check_requirements_used import get_imports_from_ast
 from assorted_hooks.project_env import (
     PROBES,
@@ -74,7 +76,7 @@ def test_inspect_environment(python: str) -> None:
     response = run_probe(
         [python], "inspect_environment", request={"modules": ["json", "missing"]}
     )
-    assert response.keys() == {"installed", "packages", "stdlib", "origins"}
+    assert response.keys() == EnvironmentResponse.__annotations__.keys()
     assert "json" in response["stdlib"]
     assert response["origins"] == {"missing": None}
 
@@ -90,12 +92,15 @@ def test_inspect_modules(python: str, tmp_path: Path) -> None:
     module, broken = run_probe(
         [python],
         "inspect_modules",
-        request={"files": [str(path), str(package / "child.py")], "load_silent": True},
+        request={"files": [str(path), str(package / "child.py")]},
     )
+    assert module["error"] is None
+    assert module.keys() == ModuleInfo.__annotations__.keys()
     assert module["is_package"]
     assert module["exports"] == ["x"]
     assert module["submodules"] == ["other"]
     assert {"x", "other"} <= set(module["names"])
+    assert broken["error"] is not None
     assert "SystemExit" in broken["error"]
 
 

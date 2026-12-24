@@ -29,9 +29,12 @@ import tomllib
 from argparse import ArgumentParser
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, overload
 
 from packaging.specifiers import SpecifierSet
+
+from ._probes.inspect_environment import EnvironmentRequest, EnvironmentResponse
+from ._probes.inspect_modules import ModuleError, ModuleInfo, ModulesRequest
 
 type Probe = Literal["inspect_environment", "inspect_modules"]
 r"""Name of a script in `assorted_hooks._probes`."""
@@ -170,10 +173,40 @@ def _get_python_version(command: Sequence[str], /) -> str | None:
     return version if is_valid else None
 
 
+@overload
 def run_probe(
-    command: Sequence[str], probe: Probe, /, request: Mapping[str, object]
+    command: Sequence[str],
+    probe: Literal["inspect_environment"],
+    /,
+    request: EnvironmentRequest,
+    *,
+    silent: bool = ...,
+) -> EnvironmentResponse: ...
+@overload
+def run_probe(
+    command: Sequence[str],
+    probe: Literal["inspect_modules"],
+    /,
+    request: ModulesRequest,
+    *,
+    silent: bool = ...,
+) -> list[ModuleInfo | ModuleError]: ...
+def run_probe(
+    command: Sequence[str],
+    probe: Probe,
+    /,
+    request: Mapping[str, object],
+    *,
+    silent: bool = False,
 ) -> Any:
-    r"""Run a probe with the given interpreter command and return its response."""
+    r"""Run a probe with the given interpreter command and return its response.
+
+    Args:
+        command: The command that starts the interpreter.
+        probe: The name of the probe.
+        request: The data that is sent to the probe.
+        silent: Whether to hide other output of the probe, unless it fails.
+    """
     process = subprocess.run(
         [*command, str(PROBES / f"{probe}.py")],
         input=json.dumps(request),
@@ -201,5 +234,6 @@ def run_probe(
         ) from exc
 
     # Forward warnings, and output of the project's modules, if requested.
-    sys.stderr.write(process.stderr)
+    if not silent:
+        sys.stderr.write(process.stderr)
     return response

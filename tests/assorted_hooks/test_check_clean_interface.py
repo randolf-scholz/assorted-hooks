@@ -103,15 +103,16 @@ def test_output_of_modules_is_separated(
 ) -> None:
     path = package / "noisy.py"
     path.write_text(
-        "import atexit, os\n__all__ = []\nprint('python')\nos.write(1, b'raw')\n"
+        "import atexit, os, subprocess, sys\n__all__ = []\nprint('python')\nos.write(1, b'raw')\n"
+        "subprocess.run([sys.executable, '-c', 'print(\"child\")'], check=True)\n"
         "atexit.register(print, 'shutdown')\n"
     )
     options: dict[str, Any] = FILE_OPTIONS | {"load_silent": load_silent}
     assert hook.check_files([path], **options) == 0
     out, err = capfd.readouterr()
     assert not out
-    assert ("python" in err) is not load_silent
-    assert ("raw" in err) is not load_silent
+    for text in ("python", "raw", "child", "shutdown"):
+        assert (text in err) is not load_silent
 
 
 @pytest.mark.parametrize(

@@ -4,12 +4,14 @@
 # ///
 r"""Report installed distributions and module locations of the running interpreter.
 
-Request: `{"modules": [<top-level module name>, ...]}`
+Reads an `EnvironmentRequest` and writes an `EnvironmentResponse`.
 
 See `assorted_hooks._probes` for the restrictions that apply to this file.
 """
 
 __all__ = [
+    "EnvironmentRequest",
+    "EnvironmentResponse",
     "get_module_origin",
     "inspect_environment",
     "main",
@@ -17,9 +19,31 @@ __all__ = [
 
 import json
 import sys
+from collections.abc import Mapping
 from importlib import metadata
 from importlib.util import find_spec
 from pathlib import Path
+from typing import TypedDict
+
+
+class EnvironmentRequest(TypedDict):
+    r"""The input of this probe."""
+
+    modules: list[str]
+    r"""Names of top-level modules whose origin should be determined."""
+
+
+class EnvironmentResponse(TypedDict):
+    r"""The output of this probe."""
+
+    installed: dict[str, str]
+    r"""Maps the names of installed distributions to their version."""
+    packages: Mapping[str, list[str]]
+    r"""Maps top-level modules to the distributions that provide them."""
+    stdlib: list[str]
+    r"""The names of all standard library modules."""
+    origins: dict[str, str | None]
+    r"""Maps modules to the directory containing the module's file, if known."""
 
 
 def get_module_origin(name: str, /) -> str | None:
@@ -34,7 +58,7 @@ def get_module_origin(name: str, /) -> str | None:
     return str(path.parent) if path.is_file() else None
 
 
-def inspect_environment(modules: list[str], /) -> dict[str, object]:
+def inspect_environment(modules: list[str], /) -> EnvironmentResponse:
     r"""Collect all information about the current environment."""
     stdlib = sys.stdlib_module_names
     return {
@@ -58,7 +82,7 @@ def main() -> None:
     here = Path(__file__).resolve().parent
     sys.path[:] = [p for p in sys.path if not p or Path(p).resolve() != here]
 
-    request = json.load(sys.stdin)
+    request: EnvironmentRequest = json.load(sys.stdin)
     json.dump(inspect_environment(request["modules"]), sys.stdout)
 
 

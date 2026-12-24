@@ -41,11 +41,35 @@ dev = [
     { name = "tox" },
     { name = "tox-uv" },
     { name = "ty" },
+    { name = "types-pexpect" },
+    { name = "types-pygments" },
+    { name = "types-pysocks" },
+    { name = "types-simplejson" },
+]
+lint = [
+    { name = "prek" },
+    { name = "ruff" },
+    { name = "tach" },
+    { name = "tombi" },
+]
+test = [
+    { name = "pytest" },
+    { name = "tox" },
+    { name = "tox-uv" },
+]
+typing = [
+    { name = "mypy" },
+    { name = "pyrefly" },
+    { name = "ty" },
+    { name = "types-pexpect" },
+    { name = "types-pygments" },
+    { name = "types-pysocks" },
+    { name = "types-simplejson" },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "httpx2", specifier = ">=2.18.1" },
+    { name = "httpx2", specifier = ">=2.18.2" },
     { name = "packaging", specifier = ">=26.4" },
     { name = "pygithub", specifier = ">=2.11.0" },
     { name = "typing-extensions", specifier = ">=4.16.0" },
@@ -59,10 +83,34 @@ dev = [
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "ruff", specifier = ">=0.17.8" },
     { name = "tach", specifier = ">=0.35.3" },
-    { name = "tombi", specifier = ">=1.12.1" },
+    { name = "tombi", specifier = ">=1.12.5" },
     { name = "tox", specifier = ">=4.71.1" },
     { name = "tox-uv", specifier = ">=1.40.1" },
     { name = "ty", specifier = ">=1.5.0" },
+    { name = "types-pexpect", specifier = ">=4.9.0.20261205" },
+    { name = "types-pygments", specifier = ">=2.21.0.20261216" },
+    { name = "types-pysocks", specifier = ">=1.7.1.20261204" },
+    { name = "types-simplejson", specifier = ">=4.3.0.20261217" },
+]
+lint = [
+    { name = "prek", specifier = ">=0.6.2" },
+    { name = "ruff", specifier = ">=0.17.8" },
+    { name = "tach", specifier = ">=0.35.3" },
+    { name = "tombi", specifier = ">=1.12.5" },
+]
+test = [
+    { name = "pytest", specifier = ">=9.2.0" },
+    { name = "tox", specifier = ">=4.71.1" },
+    { name = "tox-uv", specifier = ">=1.40.1" },
+]
+typing = [
+    { name = "mypy", specifier = ">=2.5.0" },
+    { name = "pyrefly", specifier = ">=1.5.3" },
+    { name = "ty", specifier = ">=1.5.0" },
+    { name = "types-pexpect", specifier = ">=4.9.0.20261205" },
+    { name = "types-pygments", specifier = ">=2.21.0.20261216" },
+    { name = "types-pysocks", specifier = ">=1.7.1.20261204" },
+    { name = "types-simplejson", specifier = ">=4.3.0.20261217" },
 ]
 
 [[package]]
@@ -945,6 +993,42 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/d3/a2/215f2950787a82a5c1a13375f61c9c4b5d3dd4a8c2124c04ac2980d7a9de/ty-1.5.0-py3-none-win32.whl", hash = "sha256:49084437b4a0c782b30ea1b4e31083f23d7719ef9ca078720e8e004bfc444286", size = 14692096, upload-time = "2026-12-17T10:20:24.366Z" },
     { url = "https://files.pythonhosted.org/packages/b2/96/e425c6d203dca6ea6a086a9773f48468221743c4fc08618c83adc0631710/ty-1.5.0-py3-none-win_amd64.whl", hash = "sha256:17498058539ef9ba5fc90259ac0e5837f31e98812ffb7c380316aa59ccdab72a", size = 15916920, upload-time = "2026-12-17T10:20:26.491Z" },
     { url = "https://files.pythonhosted.org/packages/34/c5/c41e424e5727b3406ea243d7d0a29e1bd48a5dc017897bf2842311b95b45/ty-1.5.0-py3-none-win_arm64.whl", hash = "sha256:f0d81d10f852c4c4436846d66de67469e1694713dc815d3219bdda69bc226c58", size = 14900433, upload-time = "2026-12-17T10:20:28.855Z" },
+]
+
+[[package]]
+name = "types-pexpect"
+version = "4.9.0.20261205"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/73/e4/c31566feec40dea720d24c421828411752a3f84a2555d79274ead1b7e52d/types_pexpect-4.9.0.20261205.tar.gz", hash = "sha256:2d0a7c489d91c224decd984cef76652b598670943e30989378dd74680bd19b37", size = 13866, upload-time = "2026-12-05T09:54:56.644Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/66/cf/3bdd1586c28c81894871ca7190adfd65cf008022c2532dcedea3f18ad20f/types_pexpect-4.9.0.20261205-py3-none-any.whl", hash = "sha256:6a3c5513513b5fb1c447398d4fd7d43d33b12a1500237311a4ec71188b678f12", size = 17203, upload-time = "2026-12-05T09:54:55.869Z" },
+]
+
+[[package]]
+name = "types-pygments"
+version = "2.21.0.20261216"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/9e/fa/356bc603ed3a8cd08a57fcd82c41460696b3b7c630db98280069e56e4fd6/types_pygments-2.21.0.20261216.tar.gz", hash = "sha256:9c1a09f2f9258cc68d769e8b1f48eb234ec45ff7783d828a5efa68ff492ab4b1", size = 21840, upload-time = "2026-12-16T12:58:02.128Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/8c/42/3fc6b407db1e0aa9f01693fce0ce57fda1ad455fb3e9412753c4dccbd2f6/types_pygments-2.21.0.20261216-py3-none-any.whl", hash = "sha256:21d40ed87d8c7931a3e81ffaedb2bffc60d42cb794955e35ad658dbde0050b66", size = 29247, upload-time = "2026-12-16T12:58:01.188Z" },
+]
+
+[[package]]
+name = "types-pysocks"
+version = "1.7.1.20261204"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/43/93/9670a4999e600f54a886acea1c15e34555542ba9402c6b029fcbef75f91b/types_pysocks-1.7.1.20261204.tar.gz", hash = "sha256:866dc3a0650e3a020f3c6ddd30c56c7629e8ac504083c803576fbe248d6ad546", size = 9161, upload-time = "2026-12-04T02:38:15.464Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/92/02/a9bc3978a99e955a52a52083ced307db9fbd9808d3bf855406d6aa1f0352/types_pysocks-1.7.1.20261204-py3-none-any.whl", hash = "sha256:b81b9e41e7125d93819ad3046bd4763ccfe1df9f9416d517006b7baecdbb2727", size = 9668, upload-time = "2026-12-04T02:38:14.711Z" },
+]
+
+[[package]]
+name = "types-simplejson"
+version = "4.3.0.20261217"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/fa/15/77af3912d5818f4d27879f6a5d18067dfec960f09ac132f6a4ffd967ec48/types_simplejson-4.3.0.20261217.tar.gz", hash = "sha256:060613d25398eef58246018dd5b044397fd2362b4726e0febd179a18059a2b76", size = 11563, upload-time = "2026-12-17T07:52:57.965Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/6e/20/84eca7819b3a5494af0ce332ec39f05b137b07b7605d1685f40dab17af68/types_simplejson-4.3.0.20261217-py3-none-any.whl", hash = "sha256:6dc6a1049cb5eef2ab16288576a35a595328467fc7744082da66b9ef11203616", size = 10756, upload-time = "2026-12-17T07:52:57.277Z" },
 ]
 
 [[package]]

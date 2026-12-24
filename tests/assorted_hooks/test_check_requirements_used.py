@@ -2,13 +2,18 @@ r"""Tests for ``check_requirements_used``."""
 
 import ast
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 from textwrap import dedent
+from typing import Literal
 
 import pytest
 
 from assorted_hooks import check_requirements_used as hook, project_env, utils
+from assorted_hooks._probes.inspect_environment import (
+    EnvironmentRequest,
+    EnvironmentResponse,
+)
 
 
 def test_standard_dependency_configuration_only() -> None:
@@ -107,10 +112,10 @@ def test_environment_is_queried_once(
 
     def run_probe(
         command: Sequence[str],
-        probe: project_env.Probe,
+        probe: Literal["inspect_environment"],
         /,
-        request: Mapping[str, object],
-    ) -> object:
+        request: EnvironmentRequest,
+    ) -> EnvironmentResponse:
         requests.append(request)
         return project_env.run_probe(command, probe, request=request)
 

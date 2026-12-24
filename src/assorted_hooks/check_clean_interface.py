@@ -225,10 +225,11 @@ def inspect_modules(
     results = run_probe(
         command,
         "inspect_modules",
-        request={"files": [str(file) for file in files], "load_silent": load_silent},
+        request={"files": [str(file) for file in files]},
+        silent=load_silent,
     )
     for file, result in zip(files, results, strict=True):
-        if "error" in result:
+        if result["error"] is not None:
             raise ProjectEnvironmentError(
                 f"{file!s}: Importing file failed!\n{result['error']}"
             )
