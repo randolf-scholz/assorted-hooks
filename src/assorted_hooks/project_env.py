@@ -208,7 +208,7 @@ def run_probe(
         silent: Whether to hide other output of the probe, unless it fails.
     """
     process = subprocess.run(
-        [*command, str(PROBES / f"{probe}.py")],
+        [*command, f"{PROBES}/{probe}.py"],
         input=json.dumps(request),
         capture_output=True,
         text=True,

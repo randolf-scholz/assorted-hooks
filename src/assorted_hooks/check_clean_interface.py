@@ -10,11 +10,14 @@ For this purpose, we use the following defaults:
 - `--check-modules`: True
 - `--check-packages`: True
 - `--check-private`: False
-- `--ignore-imports-modules`: True
-- `--ignore-imports-packages`: False
-- `--ignore-imported-submodules`: False
-- `--ignore-dunder-attributes`: True
-- `--ignore-private-attributes`: True
+- `--erroron-dunder-all-missing`: False
+- `--ignore-imported-variables-module`: True
+- `--ignore-imported-variables-package`: False
+- `--ignore-imported-submodules`: True
+- `--ignore-dunder-variables`: True
+- `--ignore-private-variables`: True
+- `--ignore-type-variables`: True
+- `--ignore-type-aliases`: True
 
 That is, by default we check all modules and packages,
 but ignore private modules and attributes, as well as dunder and private attributes.
@@ -27,13 +30,11 @@ Note:
 """
 
 __all__ = [
-    "ModuleInterface",
+    "Options",
     "check_files",
     "check_module",
-    "get_imported_names",
+    "get_ast_names",
     "get_python_files",
-    "get_type_aliases",
-    "get_type_variables",
     "is_class_private_var",
     "inspect_modules",
     "is_module",
@@ -54,7 +55,7 @@ from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from ._probes.inspect_modules import module_name_from_path
+from ._probes.inspect_modules import ModuleInfo, module_name_from_path
 from .project_env import (
     ProjectEnvironmentError,
     add_python_argument,
@@ -67,20 +68,24 @@ __logger__ = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class ModuleInterface:
-    r"""Describes the attributes of an imported module."""
+class Options:
+    r"""The command line arguments, see `main` for details."""
 
-    path: Path
-    r"""The file from which the module was loaded."""
-    is_package: bool
-    names: frozenset[str]
-    r"""The keys of `vars(module)`."""
-    dir_names: frozenset[str]
-    r"""The result of `dir(module)`."""
-    exports: frozenset[str] | None
-    r"""The contents of `__all__`, or `None` if it does not exist."""
-    submodules: frozenset[str]
-    r"""The names that refer to submodules of the current package."""
+    files: list[str]
+    python: str | None
+    check_modules: bool
+    check_packages: bool
+    check_private: bool
+    erroron_dunder_all_missing: bool
+    ignore_dunder_variables: bool
+    ignore_imported_submodules: bool
+    ignore_imported_variables_module: bool
+    ignore_imported_variables_package: bool
+    ignore_private_variables: bool
+    ignore_type_aliases: bool
+    ignore_type_variables: bool
+    load_silent: bool
+    debug: bool
 
 
 def is_private_module(path: Path, /) -> bool:
@@ -123,7 +128,7 @@ def is_module(path: Path, /) -> bool:
     return not is_package(path)
 
 
-def _get_ast_names(
+def get_ast_names(
     tree: AST,
     /,
     *,
@@ -131,7 +136,15 @@ def _get_ast_names(
     type_variables: bool = False,
     type_aliases: bool = False,
 ) -> set[str]:
-    r"""Collect names for the requested AST-based interface exclusions."""
+    r"""Collect names for the requested AST-based interface exclusions.
+
+    Args:
+        tree: The AST of the module.
+        imports: Include imported names.
+        type_variables: Include names defined via `T = TypeVar("T")`,
+            and likewise for `ParamSpec` and `TypeVarTuple`.
+        type_aliases: Include names defined via `X: TypeAlias = ...` or `type X = ...`.
+    """
     names: set[str] = set()
     queue = deque([tree])
     while queue:
@@ -155,29 +168,6 @@ def _get_ast_names(
                 # Traverse unfamiliar containers too, preserving ast.walk order.
                 queue.extend(ast.iter_child_nodes(node))
     return names
-
-
-def get_imported_names(tree: AST, /) -> set[str]:
-    r"""Get all imports from AST."""
-    return _get_ast_names(tree, imports=True)
-
-
-def get_type_variables(tree: AST, /) -> set[str]:
-    r"""Get all type variables from AST (also included `ParamSpec` and `TypeVarTuple`).
-
-    Example: If `U = TypeVar("U", **options)`, then `U` is a type variable.
-    """
-    return _get_ast_names(tree, type_variables=True)
-
-
-def get_type_aliases(tree: AST, /) -> set[str]:
-    r"""Get all type aliases from AST.
-
-    Examples:
-        - `PathLike: TypeAlias = str | Path` (pre 3.12)
-        - `type PathLike = str | Path` (post 3.12)
-    """
-    return _get_ast_names(tree, type_aliases=True)
 
 
 def get_python_files(
@@ -217,7 +207,7 @@ def get_python_files(
 
 def inspect_modules(
     files: Sequence[Path], /, *, command: Sequence[str], load_silent: bool = False
-) -> Iterator[ModuleInterface]:
+) -> Iterator[ModuleInfo]:
     r"""Import files using the given interpreter command and describe the modules.
 
     All files are imported by a single process.
@@ -233,93 +223,64 @@ def inspect_modules(
             raise ProjectEnvironmentError(
                 f"{file!s}: Importing file failed!\n{result['error']}"
             )
-        exports = result["exports"]
-        yield ModuleInterface(
-            path=Path(result["file"]),
-            is_package=result["is_package"],
-            names=frozenset(result["names"]),
-            dir_names=frozenset(result["dir_names"]),
-            exports=None if exports is None else frozenset(exports),
-            submodules=frozenset(result["submodules"]),
-        )
+        yield result
 
 
-def check_module(
-    module: ModuleInterface,
-    /,
-    *,
-    erroron_dunder_all_missing: bool,
-    ignore_imported_submodules: bool,
-    ignore_dunder_variables: bool,
-    ignore_imported_variables_module: bool,
-    ignore_imported_variables_package: bool,
-    ignore_private_variables: bool,
-    ignore_type_aliases: bool,
-    ignore_type_variables: bool,
-) -> int:
+def check_module(module: ModuleInfo, /, *, options: Options) -> int:
     r"""Check a single module."""
-    path = get_path_relative_to_cwd(module.path)
+    path = get_path_relative_to_cwd(Path(module["file"]))
+    names = set(module["names"])
 
     # consistency check
-    if module.names != module.dir_names:
+    if names != set(module["dir_names"]):
         print(f"{path!s}:0 module vars() does not agree with dir() ???")
         return 1
 
-    if erroron_dunder_all_missing and module.exports is None:
+    if options.erroron_dunder_all_missing and module["exports"] is None:
         print(f"{path!s}:0 module has no __all__!")
         return 1
 
-    # get variables
-    declared_vars: frozenset[str] = module.exports or frozenset()
-    exported_vars: frozenset[str] = module.names
-    excluded_vars: set[str] = set()
-
     # Runtime __all__ remains authoritative; AST inspection only supplies exclusions.
+    excluded: set[str] = set()
     ignore_imports = (
-        ignore_imported_variables_package
-        if module.is_package
-        else ignore_imported_variables_module
+        options.ignore_imported_variables_package
+        if module["is_package"]
+        else options.ignore_imported_variables_module
     )
-    if ignore_imports or ignore_type_variables or ignore_type_aliases:
-        tree = ast.parse(path.read_text())
-        excluded_vars |= _get_ast_names(
-            tree,
+    if ignore_imports or options.ignore_type_variables or options.ignore_type_aliases:
+        excluded |= get_ast_names(
+            ast.parse(path.read_text()),
             imports=ignore_imports,
-            type_variables=ignore_type_variables,
-            type_aliases=ignore_type_aliases,
+            type_variables=options.ignore_type_variables,
+            type_aliases=options.ignore_type_aliases,
         )
-    if ignore_imported_submodules:
-        excluded_vars |= module.submodules
-    if ignore_private_variables:
-        excluded_vars |= {key for key in exported_vars if is_private_var(key)}
-    if ignore_dunder_variables:
-        excluded_vars |= {key for key in exported_vars if is_dunder(key)}
+    if options.ignore_imported_submodules:
+        excluded |= set(module["submodules"])
+    if options.ignore_private_variables:
+        excluded |= {name for name in names if is_private_var(name)}
+    if options.ignore_dunder_variables:
+        excluded |= {name for name in names if is_dunder(name)}
 
-    undeclared_vars = exported_vars - (declared_vars | excluded_vars)
-    if undeclared_vars:
-        kind = "package" if module.is_package else "module"
-        print(
-            f"{path!s}:0 ({kind}) exports {set(undeclared_vars)!r} not listed in __all__!"
-        )
+    if undeclared := names - excluded - set(module["exports"] or ()):
+        kind = "package" if module["is_package"] else "module"
+        print(f"{path!s}:0 ({kind}) exports {undeclared!r} not listed in __all__!")
         return 1
 
     return 0
 
 
-def should_check(
-    path: Path, /, *, check_modules: bool, check_packages: bool, check_private: bool
-) -> bool:
+def should_check(path: Path, /, *, options: Options) -> bool:
     r"""Determine whether a file is selected by the given options."""
     if not path.is_file() or path.suffix != ".py":
         raise FileNotFoundError(f"{path=} is not a python file!")
 
-    if is_private_module(path) and not check_private:
+    if is_private_module(path) and not options.check_private:
         __logger__.debug('Skipped "%s:0" - Ignoring private module!', path)
         return False
-    if is_package(path) and not check_packages:
+    if is_package(path) and not options.check_packages:
         __logger__.debug('Skipped "%s:0" - Ignoring packages!', path)
         return False
-    if is_module(path) and not check_modules:
+    if is_module(path) and not options.check_modules:
         __logger__.debug('Skipped "%s:0" - Ignoring modules!', path)
         return False
     return True
@@ -330,51 +291,23 @@ def check_files(
     /,
     *,
     command: Sequence[str],
-    check_modules: bool,
-    check_packages: bool,
-    check_private: bool,
-    erroron_dunder_all_missing: bool,
-    ignore_imported_submodules: bool,
-    ignore_dunder_variables: bool,
-    ignore_imported_variables_module: bool,
-    ignore_imported_variables_package: bool,
-    ignore_private_variables: bool,
-    ignore_type_aliases: bool,
-    ignore_type_variables: bool,
-    load_silent: bool = True,
+    options: Options,
 ) -> int:
     r"""Check multiple files, using the given command to start the interpreter."""
     # Filter first, skipped files must not be imported.
-    selected = [
-        file
-        for file in files
-        if should_check(
-            file,
-            check_modules=check_modules,
-            check_packages=check_packages,
-            check_private=check_private,
-        )
-    ]
+    selected = [file for file in files if should_check(file, options=options)]
     if not selected:
         return 0
 
     violations = 0
-    for module in inspect_modules(selected, command=command, load_silent=load_silent):
-        __logger__.debug('Checking "%s:0"', module.path)
+    for module in inspect_modules(
+        selected, command=command, load_silent=options.load_silent
+    ):
+        __logger__.debug('Checking "%s:0"', module["file"])
         try:
-            violations += check_module(
-                module,
-                erroron_dunder_all_missing=erroron_dunder_all_missing,
-                ignore_imported_submodules=ignore_imported_submodules,
-                ignore_imported_variables_module=ignore_imported_variables_module,
-                ignore_imported_variables_package=ignore_imported_variables_package,
-                ignore_dunder_variables=ignore_dunder_variables,
-                ignore_private_variables=ignore_private_variables,
-                ignore_type_variables=ignore_type_variables,
-                ignore_type_aliases=ignore_type_aliases,
-            )
+            violations += check_module(module, options=options)
         except Exception as exc:
-            raise RuntimeError(f"{module.path!s}: Checking file failed!") from exc
+            raise RuntimeError(f"{module['file']}: Checking file failed!") from exc
     return violations
 
 
@@ -413,7 +346,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--erroron-dunder-all-missing",
         action=argparse.BooleanOptionalAction,
         default=False,
-        help="Skip files that do not contain an __all__ attribute.",
+        help="Report an error if a file does not contain an __all__ attribute.",
     )
     parser.add_argument(
         "--ignore-imported-variables-module",
@@ -463,39 +396,26 @@ def main(argv: Sequence[str] | None = None) -> None:
         default=True,
         help="Load modules silently.",
     )
-    # region default disabled options --------------------------------------------------
-    # endregion default disabled options -----------------------------------------------
     parser.add_argument(
         "--debug",
         action=argparse.BooleanOptionalAction,
         default=False,
         help="Print debug information.",
     )
-    args = parser.parse_args(argv)
+    options = Options(**vars(parser.parse_args(argv)))
 
-    if args.debug:
+    if options.debug:
         logging.basicConfig(stream=sys.stdout, level=logging.DEBUG)
-        __logger__.debug("args: %s", vars(args))
+        __logger__.debug("options: %s", options)
 
     # find all files
-    files: list[Path] = get_python_files(args.files)
+    files: list[Path] = get_python_files(options.files)
 
     # apply script to all files
     violations = check_files(
         files,
-        command=resolve_interpreter(args.python, root=Path.cwd()),
-        check_modules=args.check_modules,
-        check_packages=args.check_packages,
-        check_private=args.check_private,
-        erroron_dunder_all_missing=args.erroron_dunder_all_missing,
-        ignore_imported_submodules=args.ignore_imported_submodules,
-        ignore_imported_variables_module=args.ignore_imported_variables_module,
-        ignore_imported_variables_package=args.ignore_imported_variables_package,
-        ignore_dunder_variables=args.ignore_dunder_variables,
-        ignore_private_variables=args.ignore_private_variables,
-        ignore_type_aliases=args.ignore_type_aliases,
-        ignore_type_variables=args.ignore_type_variables,
-        load_silent=args.load_silent,
+        command=resolve_interpreter(options.python, root=Path.cwd()),
+        options=options,
     )
 
     if violations:
