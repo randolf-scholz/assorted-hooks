@@ -13,6 +13,7 @@ __all__ = [
     "get_full_name",
     "get_full_name_and_parent",
     "get_imported_symbols",
+    "has_typing_decorator",
     "has_union",
     "patch_node",
     # checks
@@ -76,7 +77,7 @@ from ast import (
     Subscript,
 )
 from collections import deque
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import KW_ONLY, dataclass, field
 from enum import StrEnum
 from typing import NamedTuple, Self, TypeGuard, override
@@ -220,10 +221,37 @@ def is_function_def(node: AST, /) -> TypeGuard[Func]:
     return isinstance(node, FunctionDef | AsyncFunctionDef)
 
 
-def is_overload(node: AST, /) -> bool:
-    r"""Check whether a function has an overload decorator."""
-    return is_function_def(node) and any(
-        isinstance(deco, Name) and deco.id == "overload" for deco in node.decorator_list
+def has_typing_decorator(
+    func: Func, name: str, imported_symbols: Mapping[str, str], /
+) -> bool:
+    r"""Check for a decorator from typing or typing_extensions, resolving import aliases."""
+    qualified_names = (f"typing.{name}", f"typing_extensions.{name}")
+    for decorator in func.decorator_list:
+        match decorator:
+            case Name(id=alias):
+                qualified_name = imported_symbols.get(alias)
+            case Attribute(value=Name(id=module), attr=attr) if attr == name:
+                qualified_name = f"{imported_symbols.get(module, module)}.{attr}"
+            case _:
+                continue
+        if qualified_name in qualified_names:
+            return True
+    return False
+
+
+def is_overload(
+    node: AST, /, *, imported_symbols: Mapping[str, str] | None = None
+) -> bool:
+    r"""Check for a bare overload decorator or resolve it using the provided imports."""
+    return is_function_def(node) and (
+        any(
+            isinstance(deco, Name) and deco.id == "overload"
+            for deco in node.decorator_list
+        )
+        or (
+            imported_symbols is not None
+            and has_typing_decorator(node, "overload", imported_symbols)
+        )
     )
 
 
@@ -549,9 +577,15 @@ class FunctionCTX:
 
 
 def yield_overloads_and_context(
-    tree: AST, /, *, context: Func | ClassDef | None = None
+    tree: AST,
+    /,
+    *,
+    context: Func | ClassDef | None = None,
+    imported_symbols: Mapping[str, str] | None = None,
 ) -> Iterator[OverloadCTX]:
-    r"""Functional alternative to `FunctionContextVisitor`."""
+    r"""Group functions with their overloads, resolving decorators using the tree's imports."""
+    if imported_symbols is None:
+        imported_symbols = get_imported_symbols(tree)
     nodes = list(ast.iter_child_nodes(tree))
     fn_dict: dict[str, OverloadCTX] = {}
 
@@ -560,17 +594,21 @@ def yield_overloads_and_context(
             case FunctionDef(name=name) | AsyncFunctionDef(name=name) as fn:
                 if name not in fn_dict:
                     fn_dict[name] = OverloadCTX(name, context=context)
-                if is_overload(fn):
+                if is_overload(fn, imported_symbols=imported_symbols):
                     fn_dict[name].overloads.append(fn)
                 else:
                     # if implementation is found, pop immediately.
                     fn_dict[name].implementation = fn
                     yield fn_dict.pop(name)
                 # recurse into function body
-                yield from yield_overloads_and_context(fn, context=fn)
+                yield from yield_overloads_and_context(
+                    fn, context=fn, imported_symbols=imported_symbols
+                )
             case ClassDef() as cls:
                 # recurse into class body
-                yield from yield_overloads_and_context(cls, context=cls)
+                yield from yield_overloads_and_context(
+                    cls, context=cls, imported_symbols=imported_symbols
+                )
             case _:
                 nodes.extend(ast.iter_child_nodes(node))
 

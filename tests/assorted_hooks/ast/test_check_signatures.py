@@ -297,6 +297,72 @@ def test_cli_rejects_singular_exclude_name(capsys: pytest.CaptureFixture[str]) -
     assert "unrecognized arguments: --exclude-name=forward" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(
+    ("imports", "overload_decorator", "override_decorator"),
+    [
+        ("from typing import overload, override", "overload", "override"),
+        ("import typing as t", "t.overload", "t.override"),
+        (
+            (
+                "from typing import overload as variant\n"
+                "from typing_extensions import override as implements"
+            ),
+            "variant",
+            "implements",
+        ),
+    ],
+)
+def test_exclude_overrides(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    imports: str,
+    overload_decorator: str,
+    override_decorator: str,
+) -> None:
+    path = tmp_path / "example.py"
+    source = (
+        f"{imports}\n"
+        "class Example:\n"
+        f"    @{overload_decorator}\n"
+        "    def __getitem__(self, idx: slice) -> list[int]: ...\n"
+        f"    @{overload_decorator}\n"
+        "    def __getitem__(self, idx: int) -> int: ...\n"
+        f"    @{override_decorator}\n"
+        "    def __getitem__(self, idx: int | slice) -> int | list[int]: ...\n"
+    )
+    path.write_text(source, encoding="utf8")
+
+    main(["--fix", str(path)])
+    assert "Found 0 violations." in capsys.readouterr().out
+    assert path.read_text(encoding="utf8") == source
+
+    with pytest.raises(SystemExit):
+        main(["--no-exclude-overrides", str(path)])
+    assert "Found 3 violations." in capsys.readouterr().out
+
+    with pytest.raises(SystemExit):
+        main(["--no-exclude-overrides", "--ignore-overloads", str(path)])
+    assert "Found 1 violations." in capsys.readouterr().out
+
+
+def test_exclude_overrides_leaves_unrelated_decorator_and_method(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "example.py"
+    path.write_text(
+        "from other import override\n"
+        "from typing import override as typing_override\n"
+        "class Example:\n"
+        "    @typing_override\n"
+        "    def __getitem__(self, idx): ...\n"
+        "class Other:\n"
+        "    @override\n"
+        "    def __getitem__(self, idx): ...\n",
+        encoding="utf8",
+    )
+    assert check_file(path, options=OPTIONS) == 1
+
+
 def test_cli_and_function_defaults_agree(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -20,6 +20,7 @@ AST-based linting rules for function signatures. `self` and `cls` are treated as
 - `--exclude-names NAME [NAME ...]`: skip functions with any of these names.
 - `--exclude-decorators NAME [NAME ...]`: skip functions with any of these decorators, for example `jit.script`.
 - `--[no-]ignore-overloads`: skip functions decorated with `@overload`. (default: `False`)
+- `--[no-]exclude-overrides`: skip functions decorated with `typing.override` or `typing_extensions.override` and their overloads. (default: `True`)
 - `--[no-]ignore-private`: skip private functions, like `_method`. (default: `True`)
 - `--[no-]fix`: automatically fix violations of rule 3. (default: `False`)
 - `--[no-]debug`: print debug information. (default: `False`)

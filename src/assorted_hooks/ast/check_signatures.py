@@ -33,7 +33,7 @@ __all__ = [
 import ast
 import logging
 import sys
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from copy import copy
 from pathlib import Path
 
@@ -42,11 +42,13 @@ from assorted_hooks.utils import get_python_files, is_dunder, is_private
 
 from .ast_utils import (
     Func,
+    FunctionCTX,
+    get_imported_symbols,
+    has_typing_decorator,
     is_decorated_with,
-    is_overload,
     is_staticmethod,
     patch_node,
-    yield_functions_and_context,
+    yield_overloads_and_context,
 )
 
 __logger__ = logging.getLogger(__name__)
@@ -67,6 +69,27 @@ r"""Dunder methods that need not use positional-only arguments."""
 # Dataclasses pass InitVar values positionally to __post_init__.
 _ALWAYS_IGNORED: frozenset[str] = frozenset({"__post_init__"})
 r"""Functions that are never checked."""
+
+
+def _yield_signatures_to_check(
+    tree: ast.Module, options: Options, /
+) -> Iterator[FunctionCTX]:
+    r"""Yield signatures from overload groups that are eligible for checking."""
+    imported_symbols = get_imported_symbols(tree)
+
+    for group in yield_overloads_and_context(tree, imported_symbols=imported_symbols):
+        members = (
+            group.overloads
+            if group.implementation is None
+            else [*group.overloads, group.implementation]
+        )
+        if options.exclude_overrides and any(
+            has_typing_decorator(func, "override", imported_symbols) for func in members
+        ):
+            continue
+        for func in members:
+            if not options.ignore_overloads or func is group.implementation:
+                yield FunctionCTX(func, context=group.context)
 
 
 def fix_dunder_positional_only(lines: list[str], nodes: list[Func], /) -> list[str]:
@@ -110,11 +133,10 @@ def check_file(
             func.name in _ALWAYS_IGNORED
             or func.name in options.exclude_names
             or any(is_decorated_with(func, name) for name in options.exclude_decorators)
-            or (options.ignore_overloads and is_overload(func))
             or (options.ignore_private and is_private(func.name))
         )
 
-    for fn_ctx in yield_functions_and_context(tree):
+    for fn_ctx in _yield_signatures_to_check(tree, options):
         node = fn_ctx.node
         kind = fn_ctx.kind
         fn_repr = f"{kind.value} {node.name!r}"
@@ -209,6 +231,13 @@ class Options:
     ignore_overloads: bool = arg(
         default=False,
         help="Skip functions/methods that are decorated with @overload.",
+    )
+    exclude_overrides: bool = arg(
+        default=True,
+        help=(
+            "Skip functions/methods marked with typing.override or typing_extensions.override, "
+            "including their overloads."
+        ),
     )
     ignore_private: bool = arg(
         default=True,

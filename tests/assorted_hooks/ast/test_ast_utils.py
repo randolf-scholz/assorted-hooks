@@ -180,6 +180,24 @@ def test_function_context_visitor(case: str) -> None:
         assert getattr(ctx.context, "name", None) == expected_ctx.ctx_name
 
 
+def test_yield_overloads_resolves_imports() -> None:
+    tree = ast.parse(
+        "import typing as t\n"
+        "from typing_extensions import overload as variant\n"
+        "class Example:\n"
+        "    @t.overload\n"
+        "    def fn(self, arg: int): ...\n"
+        "    @variant\n"
+        "    def fn(self, arg: str): ...\n"
+        "    def fn(self, arg): ...\n"
+    )
+
+    (group,) = yield_overloads_and_context(tree)
+    assert len(group.overloads) == 2
+    assert group.implementation is not None
+    assert group.implementation.lineno == 8
+
+
 @pytest.mark.parametrize("case", CASES)
 def test_yield_functions_in_context(case: str) -> None:
     test_case, expected = CASES[case]
