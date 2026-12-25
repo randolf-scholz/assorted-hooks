@@ -12,6 +12,7 @@ source_roots = ["src"]
 [[modules]]
 path = "assorted_hooks.parser"
 depends_on = []
+utility = true
 
 
 [[modules]]

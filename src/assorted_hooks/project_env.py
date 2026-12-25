@@ -10,6 +10,7 @@ __all__ = [
     "PROBES",
     # Classes
     "ProjectEnvironmentError",
+    "PythonOption",
     # Functions
     "add_python_argument",
     "get_requires_python",
@@ -35,6 +36,7 @@ from packaging.specifiers import SpecifierSet
 
 from ._probes.inspect_environment import EnvironmentResponse
 from ._probes.inspect_modules import ModuleError, ModuleInfo, ModulesRequest
+from .parser import arg, cli_options
 
 type Probe = Literal["inspect_environment", "inspect_modules"]
 r"""Name of a script in `assorted_hooks._probes`."""
@@ -49,6 +51,17 @@ _VENV_PYTHON = (
 
 class ProjectEnvironmentError(RuntimeError):
     r"""The environment of the project could not be found or inspected."""
+
+
+@cli_options
+class PythonOption:
+    r"""Provides the `--python` option."""
+
+    python: str | None = arg(
+        default=None,
+        help="Python interpreter of the project (path or command name)."
+        " If omitted, uses `uv run --no-sync` for uv projects, and otherwise `.venv`.",
+    )
 
 
 def add_python_argument(parser: ArgumentParser, /) -> None:
