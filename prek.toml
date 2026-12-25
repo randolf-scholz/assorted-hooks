@@ -69,7 +69,7 @@ hooks = [
 
 [[repos]]
 repo = "https://github.com/randolf-scholz/assorted-hooks.git"
-rev = "v0.11.0"
+rev = "v0.11.2"
 hooks = [
     { id = "check-archived-hooks" },
     { id = "update-requirements" },
