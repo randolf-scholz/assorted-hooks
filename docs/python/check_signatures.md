@@ -1,16 +1,31 @@
-# check-no-mixed-args
+# check-signatures
 
-Checks that all function definitions allow no `POSITIONAL_OR_KEYWORD` arguments.
-Only `POSITIONAL_ONLY`, `KEYWORD_ONLY`, `VAR_POSITIONAL` and `VAR_KEYWORD` are allowed.
-Excludes are lambda functions, functions inside docstrings, and the arguments `self` and `cls`.
+AST-based linting rules for function signatures. `self` and `cls` are treated as positional-only in methods.
+
+1. Arguments before `*args` must be positional-only.\
+   **Example:** use `def f(x, /, *args)` instead of `def f(x, *args)`.
+2. Functions must not have too many arguments that can be passed by position.\
+   **Example:** use `def f(a, b, *, c, d)` instead of `def f(a, b, c, d)`.
+3. Dunder methods must use positional-only arguments.\
+   **Example:** use `def __eq__(self, other, /)` instead of `def __eq__(self, other)`.\
+   Methods that can receive keyword arguments are exempt: `__array__`, `__call__`, `__dataframe__`, `__init__`,
+   `__init_subclass__`, `__new__`, `__prepare__` and `__replace__`.
+
+`__post_init__` is never checked.
 
 ## Additional Arguments
 
-- `--allow-one`: allows a single `POSITIONAL_OR_KEYWORD` argument. This is often ok, since there is no ambiguity of the order of arguments. (default: `False`)
-- `--allow-two`: allows two `POSITIONAL_OR_KEYWORD` arguments. (default: `False`)
-- `--ignore-dunder`: skip function defs that are dunder methods (default: `False`)
-- `--ignore-private`: skip function defs that are private (default: `False`)
-- `--ignore-overloads`: skip function defs that are overloads of other function defs. (default: `True`)
-- `--ignore-without-positional-only`: skip function defs that don't have any `POSITIONAL_ONLY` arguments. (default: `False`)
-- `--ignore-names *names`: skip function defs with specific names (default: `[]`)
-- `--ignore-decorators *names`: skip function defs with specific decorators (default: `[]`)
+- `--max-positional-args N`: number of allowed positional arguments, not counting `self` and `cls`. (default: `3`)
+- `--[no-]check-dunder-positional-only`: check that dunder methods use positional-only arguments. (default: `True`)
+- `--exclude-name NAME`: skip functions with this name. Can be repeated.
+- `--exclude-decorator NAME`: skip functions with this decorator, for example `jit.script`. Can be repeated.
+- `--[no-]ignore-overloads`: skip functions decorated with `@overload`. (default: `False`)
+- `--[no-]ignore-private`: skip private functions, like `_method`. (default: `True`)
+- `--[no-]fix`: automatically fix violations of rule 3. (default: `False`)
+- `--[no-]debug`: print debug information. (default: `False`)
+
+## Example
+
+```toml
+{ id = "check-signatures", args = ["--max-positional-args=4", "--exclude-name=forward"] }
+```

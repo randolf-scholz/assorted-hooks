@@ -1,5 +1,19 @@
 # Changelog
 
+- 2026-12-25: Changes to `check-signatures`:
+  - `__post_init__` is ignored.
+  - `**kwargs` can be combined with regular arguments, like `def f(self, x, **kwargs)`.
+    Arguments before `*args`, except `self` and `cls`, must still be positional-only.
+  - Dunder methods with a single argument, like `def __eq__(self, other)`, must use positional-only arguments.
+    Methods that can receive keyword arguments, like `__init_subclass__`, `__replace__` and `__array__`, are exempt.
+    Use `--exclude-name NAME` to exempt additional methods.
+  - `--fix` now also makes arguments with default values positional-only in dunder methods.
+  - Replaced `--ignore-names A B` with `--exclude-name A --exclude-name B`,
+    and `--ignore-decorators A B` with `--exclude-decorator A --exclude-decorator B`.
+  - Removed `--max-args`, use `--max-positional-args` instead.
+  - Removed `--max-positional-args-exclude`, use `--exclude-name` instead.
+  - Removed `--ignore-dunder`, use `--no-check-dunder-positional-only` or `--exclude-name` instead.
+  - Removed `--allow-mixed-args`, mixing positional-only and regular arguments is always allowed.
 - 2026-12-24: `check-clean-interface`, `check-requirements-used` and `update-requirements` now use `language: python`.
   They run in an isolated environment and query the project's interpreter, which can be selected with `--python`.
   - By default, `uv run --no-sync` is used for `uv` projects, and `.venv` otherwise.
