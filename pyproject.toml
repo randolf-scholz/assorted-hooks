@@ -1,12 +1,12 @@
 [build-system]
-requires = ["uv_build>=0.13.9,<0.14"]
+requires = ["uv_build>=0.14.0,<0.15"]
 build-backend = "uv_build"
 
 
 [project]
 requires-python = ">=3.15"
 name = "assorted-hooks"
-version = "0.10.0"
+version = "0.11.0"
 authors = [{ name = "Randolf Scholz", email = "randolf.scholz@gmail.com" }]
 description = "Custom pre-commit hooks"
 
