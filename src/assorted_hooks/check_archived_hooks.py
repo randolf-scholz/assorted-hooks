@@ -16,9 +16,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Final
 
-from github import Github
-
-from .utils import get_repository
+from .utils import get_github_client, get_github_json, get_repository_name
 
 EXCLUDED: Final[frozenset[str]] = frozenset({"builtin", "local", "META"})
 r"""Excluded repositories."""
@@ -40,15 +38,19 @@ def check_file(filepath: str | Path, /) -> int:
     with path.open("rb") as file:
         config = tomllib.load(file)
 
-    git = Github(timeout=5, retry=False)
     repos = get_repo_urls(config)
     violations = 0
 
-    for url in repos:
-        repo = get_repository(git, url)
-        if repo.archived:
-            violations += 1
-            print(f"{fname!s} Repository {repo} is archived.")
+    with get_github_client() as client:
+        for url in repos:
+            name = get_repository_name(url)
+            try:
+                repo = get_github_json(client, f"/repos/{name}")
+            except Exception as exc:
+                raise RuntimeError(f"Could not get repository {name!r}!") from exc
+            if repo["archived"]:
+                violations += 1
+                print(f"{fname!s} Repository {name!r} is archived.")
 
     return violations
 

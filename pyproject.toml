@@ -29,7 +29,6 @@ classifiers = [
 dependencies = [
     "httpx2>=2.18.2",
     "packaging>=26.4",
-    "pygithub>=2.11.0",
     "tomlkit>=0.15.3",
 ]
 
@@ -349,11 +348,6 @@ show_absolute_path = false
 show_column_numbers = true
 show_error_code_links = false
 show_error_context = true
-
-
-[[tool.mypy.overrides]]
-ignore_missing_imports = true
-module = ["github.*"]
 
 
 [tool.pyright]

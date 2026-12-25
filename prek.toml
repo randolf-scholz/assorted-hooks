@@ -118,7 +118,7 @@ hooks = [
         require_serial = true,
         types_or = ["python", "pyi"],
         files = "^src/|^tests/",
-        entry = "mypy",
+        entry = "uv run mypy",
         args = ["--hide-error-context", "--hide-error-end", "--no-pretty", "--"],
     },
     {
@@ -129,7 +129,7 @@ hooks = [
         require_serial = true,
         types_or = ["python", "pyi"],
         files = "^src/assorted_hooks/_probes/",
-        entry = "mypy",
+        entry = "uv run mypy",
         args = ["--python-version=3.12", "--hide-error-context", "--no-pretty", "--"],
     },
     {

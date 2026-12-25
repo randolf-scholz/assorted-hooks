@@ -8,10 +8,11 @@ __all__ = [
     # Functions
     "get_canonical_names",
     "get_git_root",
+    "get_github_client",
+    "get_github_json",
     "get_dev_requirements_from_pyproject",
     "get_path_relative_to_cwd",
     "get_python_files",
-    "get_repository",
     "get_repository_name",
     "get_requirements_from_pyproject",
     "is_dunder",
@@ -21,18 +22,18 @@ __all__ = [
 ]
 
 import argparse
+import os
 import re
 import subprocess
 import warnings
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 from re import Pattern
-from typing import Protocol
+from typing import Any, Protocol
 
 from packaging.requirements import InvalidRequirement, Requirement
 from packaging.utils import NormalizedName, canonicalize_name
-lazy from github import Github, RateLimitExceededException
-lazy from github.Repository import Repository
+lazy import httpx2
 
 
 def yield_deps(pyproject: dict, pattern: str | Pattern = "", /) -> Iterator[str]:
@@ -151,7 +152,7 @@ def get_canonical_names(
     )
 
 
-REPO_REGEX = re.compile(r"github\.com/(?P<name>(?:[\w-]+/)*[\w-]+)(?:\.git)?")
+REPO_REGEX = re.compile(r"github\.com/(?P<name>[\w-]+/[\w.-]+?)(?:\.git)?(?=[/?#]|$)")
 r"""Regular expression to extract the repository name."""
 
 
@@ -163,19 +164,49 @@ def get_repository_name(url: str, /) -> str:
     return match.group("name")
 
 
-def get_repository(git: Github, url: str, /) -> Repository:
-    r"""Check if a repository is archived."""
-    name = get_repository_name(url)
-    try:
-        repository = git.get_repo(name)
-    except RateLimitExceededException:
-        # TODO: Ask user for credentials and retry
-        print("Rate limit exceeded!")
-        raise SystemExit(1) from None
-    except Exception as exc:
-        raise RuntimeError(f"Could not get repository {name!r}!") from exc
+def get_github_client(token: str | None = None, /) -> httpx2.Client:
+    r"""Create a client for the GitHub REST API.
 
-    return repository
+    Args:
+        token (str, optional):
+            GitHub authentication token. Defaults to the environment variable
+            `GITHUB_TOKEN`. If neither is given, requests are unauthenticated.
+    """
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+    if token := token or os.environ.get("GITHUB_TOKEN"):
+        headers["Authorization"] = f"Bearer {token}"
+    # GitHub redirects requests for renamed repositories and transferred issues.
+    return httpx2.Client(
+        base_url="https://api.github.com",
+        headers=headers,
+        timeout=5,
+        follow_redirects=True,
+    )
+
+
+def get_github_json(client: httpx2.Client, path: str, /) -> dict[str, Any]:
+    r"""Get a resource from the GitHub REST API."""
+    response = client.get(path)
+
+    # Exceeding the primary limit exhausts `x-ratelimit-remaining`,
+    # secondary limits are only mentioned in the message.
+    if response.status_code == 429 or (
+        response.status_code == 403
+        and (
+            response.headers.get("x-ratelimit-remaining") == "0"
+            or "rate limit" in response.text.lower()
+        )
+    ):
+        print("GitHub rate limit exceeded! Set GITHUB_TOKEN to increase the limit.")
+        raise SystemExit(1)
+    if response.status_code == 401:
+        raise RuntimeError("Invalid GitHub authentication token.")
+
+    response.raise_for_status()
+    return response.json()
 
 
 class FileCheck(Protocol):

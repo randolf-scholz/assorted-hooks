@@ -1,5 +1,10 @@
 # Changelog
 
+- 2026-12-25: Changes to `check-archived-hooks` and `check-resolved-github-issues`:
+  - Both hooks now authenticate with the environment variable `GITHUB_TOKEN`, if it is set.
+  - The `--auth` option of `check-resolved-github-issues` is no longer ignored.
+  - Repository names that contain dots, like `owner/foo.nvim`, are now supported.
+  - Replaced the `pygithub` dependency with `httpx2`.
 - 2026-12-25: Changes to `check-signatures`:
   - `__post_init__` is ignored.
   - `**kwargs` can be combined with regular arguments, like `def f(self, x, **kwargs)`.
