@@ -2,15 +2,18 @@
 r"""Check that tests/ directory structure mirrors /src."""
 
 __all__ = [
+    # Classes
+    "Options",
     # functions
     "check_tests_mirror_source",
     "main",
 ]
 
-import argparse
 import os
 from collections.abc import Sequence
 from pathlib import Path
+
+from .parser import arg, cli_options, parse_args
 
 
 def check_tests_mirror_source(
@@ -71,41 +74,35 @@ def check_tests_mirror_source(
     return violations
 
 
-def main(argv: Sequence[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(
-        description="Check that tests/ directory structure mirrors /src/",
-        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
-    )
-    parser.add_argument(
-        "--src-dir",
-        type=str,
+@cli_options
+class Options:
+    r"""Check that tests/ directory structure mirrors /src/."""
+
+    src_dir: str = arg(
         default="src/",
         help="Path to the source directory (e.g., /src/)",
     )
-    parser.add_argument(
-        "--tests-dir",
-        type=str,
+    tests_dir: str = arg(
         default="tests/",
         help="Path to the tests directory (e.g., /tests/)",
     )
-    parser.add_argument(
-        "--disallow-extra-dirs",
-        action=argparse.BooleanOptionalAction,
+    disallow_extra_dirs: bool = arg(
         default=True,
         help="Check that tests/ does not have directories not in src/",
     )
-    parser.add_argument(
-        "--debug",
-        action=argparse.BooleanOptionalAction,
+    debug: bool = arg(
         default=False,
         help="Enable debug mode.",
     )
-    args = parser.parse_args(argv)
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    options = parse_args(Options, argv)
 
     violations = check_tests_mirror_source(
-        args.src_dir,
-        args.tests_dir,
-        disallow_extra_dirs=args.disallow_extra_dirs,
+        options.src_dir,
+        options.tests_dir,
+        disallow_extra_dirs=options.disallow_extra_dirs,
     )
 
     if violations:

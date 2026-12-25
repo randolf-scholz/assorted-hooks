@@ -6,6 +6,7 @@ if the spelling is consistent throughout the repository.
 """
 
 __all__ = [
+    "Options",
     "Match",
     "PATTERN",
     "check_files",
@@ -13,12 +14,13 @@ __all__ = [
     "main",
 ]
 
-import argparse
 import re
 from collections import defaultdict
 from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Final, NamedTuple
+
+from .parser import arg, cli_options, parse_args
 
 PATTERN: Final[re.Pattern] = re.compile(r"\b(?P<name>\w+)[\s-]?wise\b", re.IGNORECASE)
 
@@ -47,7 +49,7 @@ def get_matches(path: Path) -> Iterator[Match]:
                 )
 
 
-def check_files(*files: str) -> int:
+def check_files(*files: str | Path) -> int:
     r"""Main program."""
     cases: dict[str, list[Match]] = defaultdict(list)
 
@@ -74,17 +76,22 @@ def check_files(*files: str) -> int:
     return violations
 
 
+@cli_options
+class Options:
+    r"""Check consistent spelling of '-wise' suffix."""
+
+    files: list[Path] = arg(
+        nargs="+",
+        help="Files to check.",
+    )
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     r"""Main program."""
-    parser = argparse.ArgumentParser(
-        description="Check consistent spelling of '-wise' suffix.",
-        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
-    )
-    parser.add_argument("files", nargs="+", type=str, help="Files to check.")
-    args = parser.parse_args(argv)
+    options = parse_args(Options, argv)
 
     try:
-        violations = check_files(*args.files)
+        violations = check_files(*options.files)
     except Exception as exc:
         raise RuntimeError("Checking files failed!") from exc
 

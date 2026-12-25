@@ -45,47 +45,24 @@ __all__ = [
     "should_check",
 ]
 
-import argparse
 import ast
 import logging
 import sys
 from ast import AST, AnnAssign, Assign, Call, Import, ImportFrom, Name
 from collections import deque
 from collections.abc import Iterable, Iterator, Sequence
-from dataclasses import dataclass
 from pathlib import Path
 
 from ._probes.inspect_modules import ModuleInfo, module_name_from_path
+from .parser import arg, cli_options, parse_args
 from .project_env import (
     ProjectEnvironmentError,
-    add_python_argument,
     resolve_interpreter,
     run_probe,
 )
-from .utils import get_path_relative_to_cwd, is_dunder
+from .utils import get_path_relative_to_cwd, get_python_files, is_dunder
 
 __logger__ = logging.getLogger(__name__)
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Options:
-    r"""The command line arguments, see `main` for details."""
-
-    files: list[str]
-    python: str | None
-    check_modules: bool
-    check_packages: bool
-    check_private: bool
-    erroron_dunder_all_missing: bool
-    ignore_dunder_variables: bool
-    ignore_imported_submodules: bool
-    ignore_imported_variables_module: bool
-    ignore_imported_variables_package: bool
-    ignore_private_variables: bool
-    ignore_type_aliases: bool
-    ignore_type_variables: bool
-    load_silent: bool
-    debug: bool
 
 
 def is_private_module(path: Path, /) -> bool:
@@ -168,41 +145,6 @@ def get_ast_names(
                 # Traverse unfamiliar containers too, preserving ast.walk order.
                 queue.extend(ast.iter_child_nodes(node))
     return names
-
-
-def get_python_files(
-    files_or_pattern: Iterable[str],
-    /,
-    *,
-    root: Path | None = None,
-    raise_notfound: bool = True,
-    relative_to_root: bool = True,
-) -> list[Path]:
-    r"""Get all python files from the given list of files or patterns."""
-    root = (Path.cwd() if root is None else root).absolute()
-    files: list[Path] = []
-
-    for file_or_pattern in files_or_pattern:
-        path = Path(file_or_pattern).absolute()
-        if path.exists():
-            if path.is_file():
-                files.append(path)
-            if path.is_dir():
-                files.extend(path.glob("**/*.py"))
-            continue
-
-        # else: path does not exist
-        matches = list(root.glob(file_or_pattern))
-        if not matches and raise_notfound:
-            raise FileNotFoundError(
-                f"Pattern {file_or_pattern!r} did not match any files."
-            )
-        files.extend(matches)
-
-    if relative_to_root:
-        files = [file.relative_to(root) for file in files]
-
-    return files
 
 
 def inspect_modules(
@@ -311,105 +253,84 @@ def check_files(
     return violations
 
 
-def main(argv: Sequence[str] | None = None) -> None:
-    r"""Main program."""
-    parser = argparse.ArgumentParser(
-        description="Check that __all__ holds all exported variables.",
-        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+@cli_options
+class Options:
+    r"""Check that __all__ holds all exported variables."""
+
+    files: list[str] = arg(
+        nargs="+", help="One or multiple files, folders or file patterns."
     )
-    parser.add_argument(
-        "files",
-        nargs="+",
-        type=str,
-        help="One or multiple files, folders or file patterns.",
+    python: str | None = arg(
+        default=None,
+        help="Python interpreter of the project (path or command name)."
+        " If omitted, uses `uv run --no-sync` for uv projects, and otherwise `.venv`.",
     )
-    add_python_argument(parser)
-    parser.add_argument(
-        "--check-modules",
-        action=argparse.BooleanOptionalAction,
+    check_modules: bool = arg(
         default=True,
         help="Whether to check modules, otherwise only checks packages (`__init__.py`-files).",
     )
-    parser.add_argument(
-        "--check-packages",
-        action=argparse.BooleanOptionalAction,
+    check_packages: bool = arg(
         default=True,
         help="Whether to check packages (`__init__.py`-files).",
     )
-    parser.add_argument(
-        "--check-private",
-        action=argparse.BooleanOptionalAction,
+    check_private: bool = arg(
         default=False,
         help="Whether to check 'private' modules/packages, i.e. files starting with a single underscore.",
     )
-    parser.add_argument(
-        "--erroron-dunder-all-missing",
-        action=argparse.BooleanOptionalAction,
+    erroron_dunder_all_missing: bool = arg(
         default=False,
         help="Report an error if a file does not contain an __all__ attribute.",
     )
-    parser.add_argument(
-        "--ignore-imported-variables-module",
-        action=argparse.BooleanOptionalAction,
+    ignore_imported_variables_module: bool = arg(
         default=True,
         help="Ignore imported variables in (non-package) modules.",
     )
-    parser.add_argument(
-        "--ignore-imported-variables-package",
-        action=argparse.BooleanOptionalAction,
+    ignore_imported_variables_package: bool = arg(
         default=False,
         help="Ignore imported variables in packages (__init__.py).",
     )
-    parser.add_argument(
-        "--ignore-imported-submodules",
-        action=argparse.BooleanOptionalAction,
+    ignore_imported_submodules: bool = arg(
         default=True,
         help="Ignore imported submodules in the current package.",
     )
-    parser.add_argument(
-        "--ignore-dunder-variables",
-        action=argparse.BooleanOptionalAction,
+    ignore_dunder_variables: bool = arg(
         default=True,
         help="Ignore 'dunder' variables, i.e. attributes starting and ending in double underscores.",
     )
-    parser.add_argument(
-        "--ignore-private-variables",
-        action=argparse.BooleanOptionalAction,
+    ignore_private_variables: bool = arg(
         default=True,
         help="Ignore 'private' variables, i.e. attributes starting with a single underscore.",
     )
-    parser.add_argument(
-        "--ignore-type-variables",
-        action=argparse.BooleanOptionalAction,
+    ignore_type_variables: bool = arg(
         default=True,
         help="Ignore type variables.",
     )
-    parser.add_argument(
-        "--ignore-type-aliases",
-        action=argparse.BooleanOptionalAction,
+    ignore_type_aliases: bool = arg(
         default=True,
         help="Ignore type aliases.",
     )
-    parser.add_argument(
-        "--load-silent",
-        action=argparse.BooleanOptionalAction,
+    load_silent: bool = arg(
         default=True,
         help="Load modules silently.",
     )
-    parser.add_argument(
-        "--debug",
-        action=argparse.BooleanOptionalAction,
+    debug: bool = arg(
         default=False,
         help="Print debug information.",
     )
-    options = Options(**vars(parser.parse_args(argv)))
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    r"""Main program."""
+    options = parse_args(Options, argv)
 
     if options.debug:
         logging.basicConfig(stream=sys.stdout, level=logging.DEBUG)
         __logger__.debug("options: %s", options)
 
     # find all files
-    files: list[Path] = get_python_files(options.files)
+    files: list[Path] = get_python_files(
+        options.files, root=Path.cwd(), relative_to_root=True
+    )
 
     # apply script to all files
     violations = check_files(

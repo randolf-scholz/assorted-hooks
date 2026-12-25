@@ -2,13 +2,13 @@
 r"""Checks that data-Protocols are not used with `@runtime_checkable`."""
 
 __all__ = [
+    "Options",
     "is_runtime_data_protocol",
     "check_runtime_data_protocol",
     "check_file",
     "main",
 ]
 
-import argparse
 import ast
 import logging
 import sys
@@ -17,6 +17,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import TypeIs
 
+from assorted_hooks.parser import arg, cli_options, parse_args
 from assorted_hooks.utils import get_git_root, get_python_files
 
 __logger__ = logging.getLogger(__name__)
@@ -80,41 +81,39 @@ def check_file(
     return check_runtime_data_protocol(tree, filename)
 
 
-def main(argv: Sequence[str] | None = None) -> None:
-    r"""Main function."""
-    parser = argparse.ArgumentParser(
-        description="Checks that Bar is used instead of foo.Bar if both foo and Bar are imported.",
-        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
-    )
-    parser.add_argument(
-        "files",
+@cli_options
+class Options:
+    r"""Check that data protocols are not decorated with `@runtime_checkable`."""
+
+    files: list[str] = arg(
         nargs="+",
-        type=str,
         help="One or multiple files, folders or file patterns.",
     )
-    parser.add_argument(
-        "--debug",
-        action=argparse.BooleanOptionalAction,
+    debug: bool = arg(
         default=False,
         help="Print debug information.",
     )
-    args = parser.parse_args(argv)
 
-    if args.debug:
+
+def main(argv: Sequence[str] | None = None) -> None:
+    r"""Main function."""
+    options = parse_args(Options, argv)
+
+    if options.debug:
         logging.basicConfig(stream=sys.stdout, level=logging.DEBUG)
-        __logger__.debug("args: %s", vars(args))
+        __logger__.debug("args: %s", options)
 
     git_root = get_git_root()
 
     # apply script to all files
     violations = 0
-    for file in get_python_files(args.files):
+    for file in get_python_files(options.files):
         __logger__.debug('Checking "%s:0"', file)
         try:
             violations += check_file(
                 file,
                 filename=str(file.relative_to(git_root)),
-                debug=args.debug,
+                debug=options.debug,
             )
         except Exception as exc:
             raise RuntimeError(f"{file!s}: Checking file failed!") from exc

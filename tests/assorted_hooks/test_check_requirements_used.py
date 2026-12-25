@@ -134,7 +134,12 @@ def test_problems_are_reported_once(
     project: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     pyproject = project / "pyproject.toml"
-    assert hook.check_pyproject(pyproject, command=[sys.executable]) == 4
+    assert (
+        hook.check_pyproject(
+            pyproject, command=[sys.executable], options=hook.Options()
+        )
+        == 4
+    )
     assert capsys.readouterr().out.splitlines() == [
         "Detected undeclared dependencies: ['missing-module', 'packaging']",
         "Detected unused dependencies: ['tomlkit']",
@@ -149,9 +154,11 @@ def test_problems_ignored_for_modules_are_reported_for_tests(
     violations = hook.check_pyproject(
         project / "pyproject.toml",
         command=[sys.executable],
-        error_on_undeclared_deps=False,
-        error_on_unimported_deps=False,
-        error_on_unknown_imported=False,
+        options=hook.Options(
+            error_on_undeclared_deps=False,
+            error_on_unimported_deps=False,
+            error_on_unknown_imported=False,
+        ),
     )
     assert violations == 2
     assert capsys.readouterr().out.splitlines() == [
@@ -184,7 +191,12 @@ def test_environment_is_queried_once(
         return project_env.run_probe(command, probe)
 
     monkeypatch.setattr(hook, "run_probe", run_probe)
-    assert hook.check_pyproject("pyproject.toml", command=[sys.executable]) == 0
+    assert (
+        hook.check_pyproject(
+            "pyproject.toml", command=[sys.executable], options=hook.Options()
+        )
+        == 0
+    )
     assert probes == ["inspect_environment"]
 
 

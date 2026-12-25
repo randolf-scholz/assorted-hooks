@@ -1,6 +1,7 @@
 r"""Rewrite absolute imports into relative ones for the current package."""
 
 __all__ = [
+    "Options",
     "check_file",
     "fix_absolute_imports",
     "get_candidates",
@@ -8,7 +9,6 @@ __all__ = [
     "main",
 ]
 
-import argparse
 import ast
 import logging
 import sys
@@ -16,6 +16,7 @@ from collections import deque
 from collections.abc import Sequence
 from pathlib import Path
 
+from assorted_hooks.parser import arg, cli_options, parse_args
 from assorted_hooks.utils import get_git_root, get_python_files
 
 from .ast_utils import patch_node
@@ -167,53 +168,51 @@ def check_file(
     return len(candidates)
 
 
-def main(argv: Sequence[str] | None = None) -> None:
-    r"""Main program."""
-    parser = argparse.ArgumentParser(
-        description="Rewrite absolute imports into relative ones for the current package.",
-        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
-    )
-    parser.add_argument(
-        "files",
+@cli_options
+class Options:
+    r"""Rewrite absolute imports into relative ones for the current package."""
+
+    files: list[str] = arg(
         nargs="+",
-        type=str,
         help="One or multiple files, folders or file patterns.",
     )
-    parser.add_argument(
-        "--fix",
-        action=argparse.BooleanOptionalAction,
+    fix: bool = arg(
         default=False,
         help="Rewrite the affected imports in-place.",
     )
-    parser.add_argument(
-        "--debug",
-        action=argparse.BooleanOptionalAction,
+    debug: bool = arg(
         default=False,
         help="Print debug information.",
     )
-    args = parser.parse_args(argv)
 
-    if args.debug:
+
+def main(argv: Sequence[str] | None = None) -> None:
+    r"""Main program."""
+    options = parse_args(Options, argv)
+
+    if options.debug:
         logging.basicConfig(stream=sys.stdout, level=logging.DEBUG)
-        __logger__.debug("args: %s", vars(args))
+        __logger__.debug("args: %s", options)
 
     git_root = get_git_root()
     violations = 0
 
-    for file in get_python_files(args.files):
+    for file in get_python_files(options.files):
         __logger__.debug('Checking "%s:0"', file)
         try:
             violations += check_file(
                 file,
                 filename=str(file.relative_to(git_root)),
-                fix=args.fix,
+                fix=options.fix,
             )
         except Exception as exc:
             raise RuntimeError(f"{file!s}: Rewriting file failed!") from exc
 
     if violations:
-        action = "Rewrote" if args.fix else "Found"
-        subject = f"{violations} imports." if args.fix else f"{violations} violations."
+        action = "Rewrote" if options.fix else "Found"
+        subject = (
+            f"{violations} imports." if options.fix else f"{violations} violations."
+        )
         print(f"{'-' * 79}\n{action} {subject}")
         raise SystemExit(1)
 

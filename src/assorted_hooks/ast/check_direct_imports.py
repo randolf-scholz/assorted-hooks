@@ -12,19 +12,21 @@ Example:
 """
 
 __all__ = [
+    # Classes
+    "Options",
     # functions
     "check_file",
     "check_direct_imports",
     "main",
 ]
 
-import argparse
 import ast
 import logging
 import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+from assorted_hooks.parser import arg, cli_options, parse_args
 from assorted_hooks.utils import get_git_root, get_python_files
 
 from .ast_utils import get_imported_symbols, yield_imported_attributes
@@ -72,40 +74,38 @@ def check_file(
     return check_direct_imports(tree, filename, debug=debug)
 
 
-def main(argv: Sequence[str] | None = None) -> None:
-    r"""Main function."""
-    parser = argparse.ArgumentParser(
-        description="Checks that Bar is used instead of foo.Bar if both foo and Bar are imported.",
-        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
-    )
-    parser.add_argument(
-        "files",
+@cli_options
+class Options:
+    r"""Checks that Bar is used instead of foo.Bar if both foo and Bar are imported."""
+
+    files: list[str] = arg(
         nargs="+",
-        type=str,
         help="One or multiple files, folders or file patterns.",
     )
-    parser.add_argument(
-        "--debug",
-        action=argparse.BooleanOptionalAction,
+    debug: bool = arg(
         default=False,
         help="Print debug information.",
     )
-    args = parser.parse_args(argv)
 
-    if args.debug:
+
+def main(argv: Sequence[str] | None = None) -> None:
+    r"""Main function."""
+    options = parse_args(Options, argv)
+
+    if options.debug:
         logging.basicConfig(stream=sys.stdout, level=logging.DEBUG)
-        __logger__.debug("args: %s", vars(args))
+        __logger__.debug("args: %s", options)
 
     git_root = get_git_root()
 
     # apply script to all files
     violations = 0
-    for file in get_python_files(args.files):
+    for file in get_python_files(options.files):
         __logger__.debug('Checking "%s:0"', file)
         try:
             violations += check_file(
                 file,
-                debug=args.debug,
+                debug=options.debug,
                 filename=str(file.relative_to(git_root)),
             )
         except Exception as exc:

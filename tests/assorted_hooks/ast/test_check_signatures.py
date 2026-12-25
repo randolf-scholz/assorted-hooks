@@ -1,16 +1,20 @@
 r"""Tests for function signature checks."""
 
 import ast
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 from assorted_hooks.ast.ast_utils import yield_functions
 from assorted_hooks.ast.check_signatures import (
+    Options,
     check_file,
     fix_dunder_positional_only,
     main,
 )
+
+OPTIONS = Options(files=[])
 
 text: str = r'''
 class Foo:
@@ -143,7 +147,7 @@ def test_allowed_variadic_signatures(
 ) -> None:
     path = tmp_path / "example.py"
     path.write_text(source, encoding="utf8")
-    assert check_file(path) == 0
+    assert check_file(path, options=OPTIONS) == 0
     assert not capsys.readouterr().out
 
 
@@ -152,7 +156,7 @@ def test_kwargs_do_not_lift_argument_limit(
 ) -> None:
     path = tmp_path / "example.py"
     path.write_text("def fn(a, b, c, d, **kwargs): ...\n", encoding="utf8")
-    assert check_file(path) == 1
+    assert check_file(path, options=OPTIONS) == 1
     assert "Too many positional arguments" in capsys.readouterr().out
 
 
@@ -181,9 +185,9 @@ def test_dunder_positional_only(
     template = "class Example:\n    def {}: ...\n"
     path.write_text(template.format(signature), encoding="utf8")
 
-    assert check_file(path, fix=True) == (fixed is not None)
+    assert check_file(path, options=replace(OPTIONS, fix=True)) == (fixed is not None)
     assert path.read_text(encoding="utf8") == template.format(fixed or signature)
-    assert check_file(path) == 0
+    assert check_file(path, options=OPTIONS) == 0
 
 
 @pytest.mark.parametrize(
@@ -199,7 +203,7 @@ def test_post_init_is_ignored(
         encoding="utf8",
     )
 
-    assert check_file(path) == 0
+    assert check_file(path, options=OPTIONS) == 0
     assert not capsys.readouterr().out
 
 
@@ -217,7 +221,7 @@ def test_varargs_with_regular_argument(
 ) -> None:
     path = tmp_path / "example.py"
     path.write_text(source, encoding="utf8")
-    assert check_file(path) == 1
+    assert check_file(path, options=OPTIONS) == 1
     assert "Arguments before *args should be positional-only" in capsys.readouterr().out
 
 
@@ -235,8 +239,8 @@ def test_varargs_with_regular_argument(
 def test_max_positional_args(tmp_path: Path, signature: str, count: int) -> None:
     path = tmp_path / "example.py"
     path.write_text(f"def fn({signature}): ...\n", encoding="utf8")
-    assert check_file(path) == count
-    assert check_file(path, max_positional_args=4) == 0
+    assert check_file(path, options=OPTIONS) == count
+    assert check_file(path, options=replace(OPTIONS, max_positional_args=4)) == 0
 
 
 def test_cli_excludes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -257,13 +261,13 @@ def test_cli_excludes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Non
     # The file follows the options directly, like in a pre-commit invocation.
     with pytest.raises(SystemExit):
         main([
-            "--exclude-name",
+            "--exclude-names",
             "__first__",
-            "--exclude-name",
+            "--exclude-names",
             "second",
-            "--exclude-decorator",
+            "--exclude-decorators",
             "jit.script",
-            "--exclude-decorator",
+            "--exclude-decorators",
             "cache",
             str(path),
         ])
@@ -282,16 +286,16 @@ def test_cli_and_function_defaults_agree(
         encoding="utf8",
     )
     # By default, overloads are checked and private functions are ignored.
-    assert check_file(path) == 1
+    assert check_file(path, options=OPTIONS) == 1
     with pytest.raises(SystemExit):
         main([str(path)])
     assert "Found 1 violations." in capsys.readouterr().out
 
-    assert check_file(path, ignore_overloads=True) == 0
+    assert check_file(path, options=replace(OPTIONS, ignore_overloads=True)) == 0
     main(["--ignore-overloads", str(path)])
     assert "Found 0 violations." in capsys.readouterr().out
 
-    assert check_file(path, ignore_private=False) == 2
+    assert check_file(path, options=replace(OPTIONS, ignore_private=False)) == 2
     with pytest.raises(SystemExit):
         main(["--no-ignore-private", str(path)])
     assert "Found 2 violations." in capsys.readouterr().out
@@ -308,9 +312,9 @@ def test_fix_keeps_overloads_consistent(tmp_path: Path) -> None:
         "    def __add__(self, other{0}): ...\n"
     )
     path.write_text(template.format(""), encoding="utf8")
-    assert check_file(path, fix=True) == 3
+    assert check_file(path, options=replace(OPTIONS, fix=True)) == 3
     assert path.read_text(encoding="utf8") == template.format(", /")
-    assert check_file(path) == 0
+    assert check_file(path, options=OPTIONS) == 0
 
 
 def test_cli_disables_dunder_check(tmp_path: Path) -> None:

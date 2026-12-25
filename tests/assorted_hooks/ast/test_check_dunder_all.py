@@ -3,11 +3,19 @@ r"""Tests for the __all__ checker."""
 import ast
 import tempfile
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
-from assorted_hooks.ast.check_dunder_all import check_file, is_superfluous, main
+from assorted_hooks.ast.check_dunder_all import (
+    Options,
+    check_file,
+    is_superfluous,
+    main,
+)
+
+OPTIONS = Options(files=[])
 
 
 @pytest.mark.parametrize(
@@ -69,7 +77,10 @@ def module_file() -> Iterator[Path]:
 def test_check_file_warns_for_private_exports(
     module_file: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert check_file(module_file, warn_not_identifier=False) == 1
+    assert (
+        check_file(module_file, options=replace(OPTIONS, warn_not_identifier=False))
+        == 1
+    )
 
     captured = capsys.readouterr()
     assert "__all__ contains private export" in captured.out
@@ -82,8 +93,11 @@ def test_check_file_can_ignore_private_exports(
     assert (
         check_file(
             module_file,
-            warn_not_identifier=False,
-            warn_private_export=False,
+            options=replace(
+                OPTIONS,
+                warn_not_identifier=False,
+                warn_private_export=False,
+            ),
         )
         == 0
     )
@@ -94,7 +108,10 @@ def test_check_file_can_ignore_private_exports(
 def test_check_file_warns_for_non_identifiers(
     module_file: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert check_file(module_file, warn_private_export=False) == 1
+    assert (
+        check_file(module_file, options=replace(OPTIONS, warn_private_export=False))
+        == 1
+    )
 
     captured = capsys.readouterr()
     assert "__all__ contains non-identifier" in captured.out
@@ -107,8 +124,11 @@ def test_check_file_can_ignore_non_identifiers(
     assert (
         check_file(
             module_file,
-            warn_not_identifier=False,
-            warn_private_export=False,
+            options=replace(
+                OPTIONS,
+                warn_not_identifier=False,
+                warn_private_export=False,
+            ),
         )
         == 0
     )

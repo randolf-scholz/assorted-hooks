@@ -4,7 +4,7 @@ import tomllib
 from contextlib import redirect_stdout
 from io import BytesIO, StringIO
 
-from assorted_hooks.check_requirements_maintained import check_pyproject
+from assorted_hooks.check_requirements_maintained import Options, check_pyproject
 
 # NOTE: need bytes for `tomllib.load`.
 TEST_PYPROJECT_TOML = rb"""
@@ -31,6 +31,6 @@ def test_check_simple_example() -> None:
 
     # check the pyproject.toml
     with redirect_stdout(StringIO()) as stdout:
-        assert check_pyproject(config) == 2
+        assert check_pyproject(config, options=Options()) == 2
 
     assert stdout.getvalue() == EXPECTED

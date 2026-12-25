@@ -6,12 +6,13 @@ __all__ = [
     "REPLACEMENTS",
     "METHODS",
     "BAD_ALIASES",
+    # Classes
+    "Options",
     # Functions
     "check_file",
     "main",
 ]
 
-import argparse
 import ast
 import logging
 import sys
@@ -21,6 +22,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Final
 
+from assorted_hooks.parser import arg, cli_options, parse_args
 from assorted_hooks.utils import get_git_root, get_python_files
 
 from .ast_utils import yield_aliases
@@ -115,44 +117,40 @@ def check_file(filepath: str | Path, /, *, filename: str | None = None) -> int:
     return violations
 
 
-def main(argv: Sequence[str] | None = None) -> None:
-    r"""Main program."""
-    parser = argparse.ArgumentParser(
-        description="Use standard generics (PEP-585): typing.Sequence -> abc.Sequence, typing.List -> list.",
-        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
-    )
-    parser.add_argument(
-        "files",
+@cli_options
+class Options:
+    r"""Use standard generics (PEP-585): typing.Sequence -> abc.Sequence, typing.List -> list."""
+
+    files: list[str] = arg(
         nargs="+",
-        type=str,
         help="One or multiple files, folders or file patterns.",
     )
-    parser.add_argument(
-        "--use-never",
-        action=argparse.BooleanOptionalAction,
+    use_never: bool = arg(
         default=True,
         help="Hint to use typing.Never instead of typing.NoReturn.",
     )
-    parser.add_argument(
-        "--debug",
-        action=argparse.BooleanOptionalAction,
+    debug: bool = arg(
         default=False,
         help="Print debug information.",
     )
-    args = parser.parse_args(argv)
 
-    if args.debug:
+
+def main(argv: Sequence[str] | None = None) -> None:
+    r"""Main program."""
+    options = parse_args(Options, argv)
+
+    if options.debug:
         logging.basicConfig(stream=sys.stdout, level=logging.DEBUG)
-        __logger__.debug("args: %s", vars(args))
+        __logger__.debug("args: %s", options)
 
-    if args.use_never:
+    if options.use_never:
         REPLACEMENTS["typing.NoReturn"] = "typing.Never"
 
     git_root = get_git_root()
 
     # apply script to all files
     violations = 0
-    for file in get_python_files(args.files):
+    for file in get_python_files(options.files):
         __logger__.debug('Checking "%s:0"', file)
         try:
             violations += check_file(

@@ -17,6 +17,7 @@ References:
 """
 
 __all__ = [
+    "Options",
     "check_file",
     "get_installed_versions",
     "main",
@@ -24,7 +25,6 @@ __all__ = [
     "yield_dependency_arrays",
 ]
 
-import argparse
 import re
 from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
@@ -36,7 +36,8 @@ from packaging.version import Version
 from tomlkit import TOMLDocument
 from tomlkit.items import Array, String
 
-from .project_env import add_python_argument, resolve_interpreter, run_probe
+from .parser import arg, cli_options, parse_args
+from .project_env import resolve_interpreter, run_probe
 
 
 def get_installed_versions(command: Sequence[str], /) -> dict[NormalizedName, str]:
@@ -122,51 +123,53 @@ def check_file(
     return 1
 
 
-def main(argv: Sequence[str] | None = None) -> None:
-    r"""Run the script."""
-    parser = argparse.ArgumentParser(
-        description="Updates the pyproject.toml dependencies to the currently installed versions.",
-        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
-    )
-    parser.add_argument(
-        "pyproject_file",
-        nargs="?",
+@cli_options
+class Options:
+    r"""Updates the pyproject.toml dependencies to the currently installed versions."""
+
+    pyproject_file: str = arg(
         default="pyproject.toml",
-        type=str,
+        positional=True,
         help="The path to the pyproject.toml file.",
     )
-    add_python_argument(parser)
-    parser.add_argument(
-        "--autofix",
-        action=argparse.BooleanOptionalAction,
+    python: str | None = arg(
+        default=None,
+        help="Python interpreter of the project (path or command name)."
+        " If omitted, uses `uv run --no-sync` for uv projects, and otherwise `.venv`.",
+    )
+    autofix: bool = arg(
         default=True,
         help="Automatically fix errors.",
     )
-    parser.add_argument(
-        "--debug",
-        action=argparse.BooleanOptionalAction,
+    debug: bool = arg(
         default=False,
         help="Print debug information.",
     )
-    args = parser.parse_args(argv)
 
-    if args.autofix:
+
+def main(argv: Sequence[str] | None = None) -> None:
+    r"""Run the script."""
+    options = parse_args(Options, argv)
+
+    if options.autofix:
         print("Updating dependencies...")
     else:
         print("Checking dependencies (DRY RUN)...")
 
     try:
-        root = Path(args.pyproject_file).parent
+        root = Path(options.pyproject_file).parent
         violations = check_file(
-            args.pyproject_file,
+            options.pyproject_file,
             installed=get_installed_versions(
-                resolve_interpreter(args.python, root=root)
+                resolve_interpreter(options.python, root=root)
             ),
-            autofix=args.autofix,
-            debug=args.debug,
+            autofix=options.autofix,
+            debug=options.debug,
         )
     except Exception as exc:
-        raise RuntimeError(f'Checking file "{args.pyproject_file!s}" failed!') from exc
+        raise RuntimeError(
+            f'Checking file "{options.pyproject_file!s}" failed!'
+        ) from exc
 
     if violations:
         raise SystemExit(1)

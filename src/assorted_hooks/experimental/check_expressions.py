@@ -1,6 +1,7 @@
 r"""Check Python expressions for possible rewrites."""
 
 __all__ = [
+    "Options",
     "check_file",
     "check_kwargs_last",
     "get_path_relative_to_cwd",
@@ -8,55 +9,19 @@ __all__ = [
     "main",
 ]
 
-import argparse
 import ast
 import logging
 import sys
-from collections.abc import Callable, Generator, Iterable, Sequence
+from collections.abc import Callable, Generator, Sequence
 from pathlib import Path
 from typing import cast
+
+from assorted_hooks.parser import arg, cli_options, parse_args
+from assorted_hooks.utils import get_python_files
 
 from .abstract import Error, ErrorProtocol
 
 type _NodeCheck = Callable[[ast.AST, str], Generator[ErrorProtocol]]
-
-
-def get_python_files(
-    files_or_pattern: Iterable[str],
-    /,
-    *,
-    root: Path | None = None,
-    raise_notfound: bool = True,
-    relative_to_root: bool = False,
-) -> list[Path]:
-    r"""Get all python files from the given list of files or patterns."""
-    paths: list[Path] = [Path(item).absolute() for item in files_or_pattern]
-
-    # determine the root directory
-    if root is None:
-        root = (
-            paths[0] if len(paths) == 1 and paths[0].is_dir() else Path.cwd().absolute()
-        )
-
-    files: list[Path] = []
-    for path in paths:
-        if path.exists():
-            if path.is_file():
-                files.append(path)
-            if path.is_dir():
-                files.extend(path.glob("**/*.py"))
-            continue
-
-        # else: path does not exist
-        matches = list(root.glob(path.name))
-        if not matches and raise_notfound:
-            raise FileNotFoundError(f"Pattern {path!r} did not match any files.")
-        files.extend(matches)
-
-    if relative_to_root:
-        files = [file.relative_to(root) for file in files]
-
-    return files
 
 
 def get_path_relative_to_cwd(path: Path, /) -> Path:
@@ -106,36 +71,35 @@ def check_file(filepath: str | Path, /) -> Generator[ErrorProtocol]:
             yield from check(node, filename)
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    r"""Run the check on the requested Python files and return its exit status."""
-    parser = argparse.ArgumentParser(
-        description=__doc__,
-        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
-    )
-    parser.add_argument(
-        "files",
+@cli_options
+class Options:
+    r"""Check Python expressions for possible rewrites."""
+
+    files: list[str] = arg(
         nargs="+",
-        help="Python files, directories, or filename patterns in the current directory.",
+        help="One or multiple files, folders or file patterns.",
     )
-    parser.add_argument(
-        "--debug",
-        action=argparse.BooleanOptionalAction,
+    debug: bool = arg(
         default=False,
         help="Print debug information.",
     )
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    r"""Run the check on the requested Python files and return its exit status."""
     try:
-        args = parser.parse_args(argv)
+        options = parse_args(Options, argv)
     except SystemExit as exc:
         # argparse uses integer exit codes for help and usage errors.
         return cast("int", exc.code)
 
-    if args.debug:
+    if options.debug:
         logging.basicConfig(stream=sys.stdout, level=logging.DEBUG)
 
     logger = logging.getLogger(__name__)
     violations = 0
     exceptions: dict[Path, Exception] = {}
-    for file in get_python_files(args.files):
+    for file in get_python_files(options.files):
         logger.debug('Checking "%s:0"', file)
         try:
             for error in check_file(file):

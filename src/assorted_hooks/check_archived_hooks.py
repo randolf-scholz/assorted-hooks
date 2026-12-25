@@ -4,18 +4,20 @@ r"""Check prek configuration for archived hook repositories."""
 __all__ = [
     # Constants
     "EXCLUDED",
+    # Classes
+    "Options",
     # Functions
     "check_file",
     "get_repo_urls",
     "main",
 ]
 
-import argparse
 import tomllib
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Final
 
+from .parser import arg, cli_options, parse_args
 from .utils import get_github_client, get_github_json, get_repository_name
 
 EXCLUDED: Final[frozenset[str]] = frozenset({"builtin", "local", "META"})
@@ -55,24 +57,24 @@ def check_file(filepath: str | Path, /) -> int:
     return violations
 
 
-def main(argv: Sequence[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(
-        description="Check prek configuration for archived hook repositories.",
-        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
-    )
-    parser.add_argument(
-        "prek_file",
-        nargs="?",
+@cli_options
+class Options:
+    r"""Check prek configuration for archived hook repositories."""
+
+    prek_file: str = arg(
         default="prek.toml",
-        type=str,
+        positional=True,
         help="The path to the prek configuration file.",
     )
-    args = parser.parse_args(argv)
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    options = parse_args(Options, argv)
 
     try:
-        violations = check_file(args.prek_file)
+        violations = check_file(options.prek_file)
     except Exception as exc:
-        exc.add_note(f'Checking file "{args.prek_file!s}" failed!')
+        exc.add_note(f'Checking file "{options.prek_file!s}" failed!')
         raise
 
     if violations:

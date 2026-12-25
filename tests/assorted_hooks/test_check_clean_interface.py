@@ -11,23 +11,7 @@ from assorted_hooks import check_clean_interface as hook
 from assorted_hooks.project_env import ProjectEnvironmentError
 
 COMMAND = [sys.executable]
-OPTIONS = hook.Options(
-    files=[],
-    python=None,
-    check_modules=True,
-    check_packages=True,
-    check_private=False,
-    erroron_dunder_all_missing=True,
-    ignore_dunder_variables=True,
-    ignore_imported_submodules=True,
-    ignore_imported_variables_module=True,
-    ignore_imported_variables_package=False,
-    ignore_private_variables=True,
-    ignore_type_aliases=True,
-    ignore_type_variables=True,
-    load_silent=True,
-    debug=False,
-)
+OPTIONS = hook.Options(files=[], erroron_dunder_all_missing=True)
 
 
 @pytest.fixture

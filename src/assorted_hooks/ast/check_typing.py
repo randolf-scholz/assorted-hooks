@@ -1,7 +1,9 @@
 #!/usr/bin/env python
-r"""Disallow mixed positional and keyword arguments in function-defs."""
+r"""Check the style of type annotations."""
 
 __all__ = [
+    # Classes
+    "Options",
     # Functions
     "check_file",
     "check_concrete_classes_concrete_types",
@@ -19,7 +21,6 @@ __all__ = [
 ]
 
 
-import argparse
 import ast
 import builtins
 import logging
@@ -44,6 +45,7 @@ from collections import defaultdict
 from collections.abc import Sequence
 from pathlib import Path
 
+from assorted_hooks.parser import arg, cli_options, parse_args
 from assorted_hooks.utils import get_python_files
 
 from .ast_utils import (
@@ -85,7 +87,7 @@ def check_overload_default_ellipsis(tree: AST, /, *, filename: str) -> int:
         pos_defaults = node.args.defaults
         pos_args = node.args.posonlyargs + node.args.args
         pos_args = pos_args[-len(pos_defaults) :] if pos_defaults else []
-        for arg, default in zip(pos_args, pos_defaults, strict=True):
+        for pos_arg, default in zip(pos_args, pos_defaults, strict=True):
             match default:
                 case Constant(value=builtins.Ellipsis):
                     continue
@@ -93,7 +95,7 @@ def check_overload_default_ellipsis(tree: AST, /, *, filename: str) -> int:
                     violations += 1
                     print(
                         f"{filename}:{node.lineno}: Default value for"
-                        f" {arg.arg!r} inside @overload should be '...'"
+                        f" {pos_arg.arg!r} inside @overload should be '...'"
                     )
 
         kw_args = [] if node.args.kwonlyargs is None else node.args.kwonlyargs
@@ -359,8 +361,8 @@ def check_optional(tree: AST, /, *, filename: str) -> int:
     return violations
 
 
-def check_file(filepath: str | Path, /, *, options: argparse.Namespace) -> int:
-    r"""Check whether the file contains mixed positional and keyword arguments."""
+def check_file(filepath: str | Path, /, *, options: Options) -> int:
+    r"""Check the type annotations of a single file."""
     # Get the AST
     violations = 0
     path = Path(filepath)
@@ -398,108 +400,82 @@ def check_file(filepath: str | Path, /, *, options: argparse.Namespace) -> int:
     return violations
 
 
-def main(argv: Sequence[str] | None = None) -> None:
-    r"""Main program."""
-    parser = argparse.ArgumentParser(
-        description="Check for disallowing positional_or_keyword arguments.",
-        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
-    )
-    parser.add_argument(
-        "files",
+@cli_options
+class Options:
+    r"""Check the style of type annotations."""
+
+    files: list[str] = arg(
         nargs="+",
-        type=str,
         help="One or multiple files, folders or file patterns.",
     )
     # region auto-enabled checks -------------------------------------------------------
-    parser.add_argument(
-        "--check-overload-default-ellipsis",
-        action=argparse.BooleanOptionalAction,
+    check_overload_default_ellipsis: bool = arg(
         default=True,
         help="Check that in overloads Ellipsis is used as default value.",
     )
-    parser.add_argument(
-        "--check-pep604-union",
-        action=argparse.BooleanOptionalAction,
+    check_pep604_union: bool = arg(
         default=True,
         help="Check that `X | Y` is used instead of `Union[X, Y]`.",
     )
-    parser.add_argument(
-        "--check-no-future-annotations",
-        action=argparse.BooleanOptionalAction,
+    check_no_future_annotations: bool = arg(
         default=True,
         help="Check that `from __future__ import annotations` is not used.",
     )
     # endregion auto-enabled checks ----------------------------------------------------
     # region auto-disabled checks ------------------------------------------------------
-    parser.add_argument(
-        "--check-no-optional",
-        action=argparse.BooleanOptionalAction,
+    check_no_optional: bool = arg(
         default=False,
         help="Check that `T | None` is not used instead of `Optional[T]`.",
     )
-    parser.add_argument(
-        "--check-optional",
-        action=argparse.BooleanOptionalAction,
+    check_optional: bool = arg(
         default=False,
         help="Check that `Optional[T]` is used instead of `T | None`.",
     )
-    parser.add_argument(
-        "--check-no-return-union",
-        action=argparse.BooleanOptionalAction,
+    check_no_return_union: bool = arg(
         default=False,
         help="Check that functions do not return Unions.",
     )
-    parser.add_argument(
-        "--check-no-return-union-recursive",
-        action=argparse.BooleanOptionalAction,
+    check_no_return_union_recursive: bool = arg(
         default=False,
         help="Recursively check that functions do not return Unions.",
     )
-    parser.add_argument(
-        "--check-concrete",
-        action=argparse.BooleanOptionalAction,
+    check_concrete: bool = arg(
         default=False,
         help="Check that concrete classes return concrete types.",
     )
-    parser.add_argument(
-        "--check-no-return-union-protocol",
-        action=argparse.BooleanOptionalAction,
+    check_no_return_union_protocol: bool = arg(
         default=False,
         help="Check that functions do not return Unions inside protocols.",
     )
-    parser.add_argument(
-        "--check-no-hints-overload-implementation",
-        action=argparse.BooleanOptionalAction,
+    check_no_hints_overload_implementation: bool = arg(
         default=False,
         help="Check that overloaded function implementations have no type hints.",
     )
-    parser.add_argument(
-        "--check-no-tuple-isinstance",
-        action=argparse.BooleanOptionalAction,
+    check_no_tuple_isinstance: bool = arg(
         default=False,
         help="Check that isinstance uses union instead of tuples.",
     )
-    parser.add_argument(
-        "--check-no-union-isinstance",
-        action=argparse.BooleanOptionalAction,
+    check_no_union_isinstance: bool = arg(
         default=False,
         help="Check that isinstance uses tuples instead of unions.",
     )
     # endregion auto-disabled checks ---------------------------------------------------
-    parser.add_argument(
-        "--debug",
-        action=argparse.BooleanOptionalAction,
+    debug: bool = arg(
         default=False,
         help="Print debug information.",
     )
-    args = parser.parse_args(argv)
 
-    if args.debug:
+
+def main(argv: Sequence[str] | None = None) -> None:
+    r"""Main program."""
+    options = parse_args(Options, argv)
+
+    if options.debug:
         logging.basicConfig(stream=sys.stdout, level=logging.DEBUG)
-        __logger__.debug("args: %s", vars(args))
+        __logger__.debug("args: %s", options)
 
     # find all files
-    files: list[Path] = get_python_files(args.files)
+    files: list[Path] = get_python_files(options.files)
 
     # apply script to all files
     violations = 0
@@ -507,7 +483,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     for file in files:
         __logger__.debug('Checking "%s:0"', file)
         try:
-            violations += check_file(file, options=args)
+            violations += check_file(file, options=options)
         except Exception as exc:
             exceptions[file] = exc
     if exceptions:

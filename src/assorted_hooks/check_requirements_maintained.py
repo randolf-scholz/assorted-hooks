@@ -6,6 +6,7 @@ __all__ = [
     # Constants
     "TIMEOUT",
     # Classes
+    "Options",
     "Spec",
     # Functions
     "check_file",
@@ -21,7 +22,6 @@ __all__ = [
     "main",
 ]
 
-import argparse
 import asyncio
 import importlib.metadata as importlib_metadata
 import json
@@ -37,6 +37,7 @@ from warnings import deprecated
 import httpx2
 from packaging.utils import NormalizedName, canonicalize_name
 
+from .parser import arg, cli_options, parse_args
 from .utils import (
     get_canonical_names,
     get_dev_requirements_from_pyproject,
@@ -152,13 +153,10 @@ def check_pyproject(
     pyproject: JSON,
     /,
     *,
-    exclude: Sequence[str] = (),
-    check_optional: bool = True,
-    threshold: int = 1000,
-    debug: bool = False,
+    options: Options,
 ) -> int:
     r"""Check the pyproject.toml file for unmaintained dependencies."""
-    threshold_date = datetime.now() - timedelta(days=threshold)
+    threshold_date = datetime.now() - timedelta(days=options.threshold)
 
     # extract project name and dependencies (normalizing names)
     project_name = get_project_name_from_pyproject(pyproject)
@@ -197,7 +195,7 @@ def check_pyproject(
     unmaintained_packages: frozenset[NormalizedName] = get_canonical_names(
         pkg
         for pkg, (_, upload_date) in latest_releases.items()
-        if upload_date < threshold_date and pkg not in exclude
+        if upload_date < threshold_date and pkg not in options.exclude
     )
     # normalize the names
     bad_direct_deps = unmaintained_packages & set(project_main_deps)
@@ -218,7 +216,7 @@ def check_pyproject(
             f"(latest release: {latest_version} from {upload_date})"
         )
 
-    if check_optional:
+    if options.check_optional:
         for pkg in bad_optional_deps:
             latest_version, upload_date = latest_releases[pkg]
             violations += 1
@@ -227,7 +225,7 @@ def check_pyproject(
                 f"(latest release: {latest_version} from {upload_date})"
             )
 
-    if debug:
+    if options.debug:
         print(f"Checked {len(local_packages)} packages.")
         for pkg in local_packages:
             version, upload_date = latest_releases[pkg]
@@ -236,67 +234,58 @@ def check_pyproject(
     return violations
 
 
-def check_file(filename: str, /, **opts: Any) -> int:
+def check_file(filename: str, /, *, options: Options) -> int:
     r"""Check the pyproject.toml file for unmaintained dependencies."""
     # load the pyproject.toml as dict
     with open(filename, "rb") as file:
         pyproject = tomllib.load(file)
 
-    return check_pyproject(pyproject, **opts)
+    return check_pyproject(pyproject, options=options)
+
+
+@cli_options
+class Options:
+    r"""Checks for unmaintained dependencies."""
+
+    pyproject_file: str = arg(
+        default="pyproject.toml",
+        positional=True,
+        help="The path to the pyproject.toml file.",
+    )
+    exclude: list[str] = arg(
+        "-e",
+        default_factory=list,
+        nargs="+",
+        help="List of packages to exclude from the check.",
+    )
+    threshold: int = arg(
+        default=1000,
+        help="Threshold for the number of days since the last release.",
+    )
+    check_optional: bool = arg(
+        "-o",
+        default=True,
+        help="If true, checks optional dependencies.",
+    )
+    debug: bool = arg(
+        default=False,
+        help="Print debug information.",
+    )
 
 
 def main(argv: Sequence[str] | None = None) -> None:
     r"""Run the main script."""
-    parser = argparse.ArgumentParser(
-        description="Checks for unmaintained dependencies.",
-        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
-    )
-    parser.add_argument(
-        "pyproject_file",
-        nargs="?",
-        default="pyproject.toml",
-        type=str,
-        help="The path to the pyproject.toml file.",
-    )
-    parser.add_argument(
-        "--exclude",
-        "-e",
-        nargs="+",
-        type=str,
-        default=[],
-        help="List of packages to exclude from the check.",
-    )
-    parser.add_argument(
-        "--threshold",
-        type=int,
-        default=1000,
-        help="Threshold for the number of days since the last release.",
-    )
-    parser.add_argument(
-        "--check-optional",
-        "-o",
-        action=argparse.BooleanOptionalAction,
-        default=True,
-        help="If true, checks optional dependencies.",
-    )
-    parser.add_argument(
-        "--debug",
-        action=argparse.BooleanOptionalAction,
-        default=False,
-        help="Print debug information.",
-    )
-    args = parser.parse_args(argv)
+    options = parse_args(Options, argv)
 
     try:
         violations = check_file(
-            args.pyproject_file,
-            exclude=args.exclude,
-            check_optional=args.check_optional,
-            threshold=args.threshold,
-            debug=args.debug,
+            options.pyproject_file,
+            options=options,
         )
     except Exception as exc:
-        raise RuntimeError(f"{args.pyproject_file!s}: failed due to {exc!r}") from exc
+        raise RuntimeError(
+            f"{options.pyproject_file!s}: failed due to {exc!r}"
+        ) from exc
 
     if violations:
         print(f"{'-' * 79}\nFound {violations} violations.")

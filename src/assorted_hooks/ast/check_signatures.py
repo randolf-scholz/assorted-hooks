@@ -22,21 +22,22 @@ Rationale:
 """
 
 __all__ = [
+    # Classes
+    "Options",
     # Functions
     "check_file",
     "fix_dunder_positional_only",
     "main",
 ]
 
-import argparse
 import ast
 import logging
 import sys
-from collections.abc import Collection, Sequence
+from collections.abc import Sequence
 from copy import copy
-from functools import partial
 from pathlib import Path
 
+from assorted_hooks.parser import arg, cli_options, parse_args
 from assorted_hooks.utils import get_python_files, is_dunder, is_private
 
 from .ast_utils import (
@@ -88,13 +89,7 @@ def check_file(
     filepath: str | Path,
     /,
     *,
-    check_dunder_positional_only: bool = True,
-    exclude_decorators: Collection[str] = (),
-    exclude_names: Collection[str] = (),
-    fix: bool = False,
-    ignore_overloads: bool = False,
-    ignore_private: bool = True,
-    max_positional_args: int = 3,
+    options: Options,
 ) -> int:
     r"""Check a Python file for function signature violations."""
     # Get the AST
@@ -113,10 +108,10 @@ def check_file(
         r"""Checks if the func can be ignored."""
         return (
             func.name in _ALWAYS_IGNORED
-            or func.name in exclude_names
-            or any(is_decorated_with(func, name) for name in exclude_decorators)
-            or (ignore_overloads and is_overload(func))
-            or (ignore_private and is_private(func.name))
+            or func.name in options.exclude_names
+            or any(is_decorated_with(func, name) for name in options.exclude_decorators)
+            or (options.ignore_overloads and is_overload(func))
+            or (options.ignore_private and is_private(func.name))
         )
 
     for fn_ctx in yield_functions_and_context(tree):
@@ -149,14 +144,14 @@ def check_file(
                 f"{filename}:{node.lineno}:"
                 f" Arguments before *args should be positional-only in {fn_repr}"
             )
-        if len(po_args) + len(pk_args) > max_positional_args:
+        if len(po_args) + len(pk_args) > options.max_positional_args:
             violations += 1
             print(
                 f"{filename}:{node.lineno}: Too many positional arguments in {fn_repr}"
-                f" (max {max_positional_args})"
+                f" (max {options.max_positional_args})"
             )
         if (
-            check_dunder_positional_only
+            options.check_dunder_positional_only
             and is_dunder(node.name)
             and pk_args  # does not include self/cls
             and node.name not in _DUNDER_BLACKLIST
@@ -168,7 +163,7 @@ def check_file(
             )
             fixable_dunders.append(node)
 
-    if fix and fixable_dunders:
+    if options.fix and fixable_dunders:
         original = text.splitlines(keepends=True)
         new_lines = fix_dunder_positional_only(original, fixable_dunders)
         # write back
@@ -178,92 +173,69 @@ def check_file(
     return violations
 
 
-def main(argv: Sequence[str] | None = None) -> None:
-    r"""Main program."""
-    parser = argparse.ArgumentParser(
-        description="Check function signatures.",
-        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
-    )
-    parser.add_argument(
-        "files",
+@cli_options
+class Options:
+    r"""Check function signatures."""
+
+    files: list[str] = arg(
         nargs="+",
         help="One or multiple files, folders or file patterns.",
     )
-    parser.add_argument(
-        "--max-positional-args",
-        type=int,
+    max_positional_args: int = arg(
         default=3,
         help="Allow this many arguments that can be passed by position, not counting self/cls.",
     )
-    parser.add_argument(
-        "--check-dunder-positional-only",
-        action=argparse.BooleanOptionalAction,
+    check_dunder_positional_only: bool = arg(
         default=True,
-        help="Check that dunder methods use positional-only arguments. Exceptions:"
-        f" {', '.join(sorted(_DUNDER_BLACKLIST))}.",
+        help=(
+            "Check that dunder methods use positional-only arguments. Exceptions:"
+            f" {', '.join(sorted(_DUNDER_BLACKLIST))}."
+        ),
     )
-    parser.add_argument(
-        "--exclude-name",
+    exclude_names: list[str] = arg(
+        default_factory=list,
         action="append",
-        default=[],
-        dest="exclude_names",
         metavar="NAME",
         help="Skip functions/methods with this name (for example: 'forward'). Repeatable.",
     )
-    parser.add_argument(
-        "--exclude-decorator",
+    exclude_decorators: list[str] = arg(
+        default_factory=list,
         action="append",
-        default=[],
-        dest="exclude_decorators",
         metavar="NAME",
         help="Skip functions/methods with this decorator (for example: 'jit.script'). Repeatable.",
     )
-    parser.add_argument(
-        "--ignore-overloads",
-        action=argparse.BooleanOptionalAction,
+    ignore_overloads: bool = arg(
         default=False,
         help="Skip functions/methods that are decorated with @overload.",
     )
-    parser.add_argument(
-        "--ignore-private",
-        action=argparse.BooleanOptionalAction,
+    ignore_private: bool = arg(
         default=True,
         help="Skip private functions/methods (e.g. _method).",
     )
-    parser.add_argument(
-        "--fix",
-        action=argparse.BooleanOptionalAction,
+    fix: bool = arg(
         default=False,
         help="Make the arguments of dunder methods positional-only.",
     )
-    parser.add_argument(
-        "--debug",
-        action=argparse.BooleanOptionalAction,
+    debug: bool = arg(
         default=False,
         help="Print debug information.",
     )
-    args = parser.parse_args(argv)
 
-    if args.debug:
+
+def main(argv: Sequence[str] | None = None) -> None:
+    r"""Main program."""
+    options = parse_args(Options, argv)
+
+    if options.debug:
         logging.basicConfig(stream=sys.stdout, level=logging.DEBUG)
-    __logger__.debug("args: %s", vars(args))
+    __logger__.debug("args: %s", options)
 
-    checker = partial(
-        check_file,
-        check_dunder_positional_only=args.check_dunder_positional_only,
-        exclude_decorators=args.exclude_decorators,
-        exclude_names=args.exclude_names,
-        fix=args.fix,
-        ignore_overloads=args.ignore_overloads,
-        ignore_private=args.ignore_private,
-        max_positional_args=args.max_positional_args,
-    )
     violations = 0
     exceptions: dict[Path, Exception] = {}
-    for file in get_python_files(args.files):
+    for file in get_python_files(options.files):
         __logger__.debug('Checking "%s:0"', file)
         try:
-            violations += checker(file)
+            violations += check_file(file, options=options)
         except Exception as exc:
             exceptions[file] = exc
 

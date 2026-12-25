@@ -2,6 +2,7 @@
 r"""Checks that __all__ exists in modules."""
 
 __all__ = [
+    "Options",
     "check_file",
     "get_duplicate_keys",
     "get_non_identifier_keys",
@@ -12,7 +13,6 @@ __all__ = [
     "main",
 ]
 
-import argparse
 import ast
 import logging
 import os
@@ -23,6 +23,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from stat import S_IXGRP, S_IXOTH, S_IXUSR
 
+from assorted_hooks.parser import arg, cli_options, parse_args
 from assorted_hooks.utils import (
     get_git_root,
     get_python_files,
@@ -105,17 +106,7 @@ def check_file(
     /,
     *,
     filename: str | None = None,
-    warn_annotated: bool = True,
-    warn_duplicate_keys: bool = True,
-    warn_location: bool = True,
-    warn_missing: bool = True,
-    allow_missing_empty: bool = True,
-    warn_multiple_definitions: bool = True,
-    warn_not_identifier: bool = True,
-    warn_non_literal: bool = True,
-    warn_private_export: bool = True,
-    warn_superfluous: bool = True,
-    ignore_executables: bool = False,
+    options: Options,
 ) -> int:
     r"""Check a single file."""
     # Get the AST
@@ -134,25 +125,25 @@ def check_file(
 
     match tree.body:
         case [] | [Expr()]:
-            if allow_missing_empty:
+            if options.allow_missing_empty:
                 return 0
         case _:
             node_list.extend(yield_dunder_all(tree))
 
     match node_list:  # pyrefly: ignore[non-exhaustive-match-open-type]
         case []:
-            if ignore_executables and is_executable(path):
+            if options.ignore_executables and is_executable(path):
                 pass
-            elif warn_missing and not is_superfluous(tree):
+            elif options.warn_missing and not is_superfluous(tree):
                 violations += 1
                 print(f"{filename}:0: No __all__ found.")
 
         case [node, *nodes]:
-            if warn_superfluous and is_superfluous(tree):
+            if options.warn_superfluous and is_superfluous(tree):
                 violations += 1
                 print(f"{filename}:{node.lineno}: __all__ is superfluous.")
 
-            if warn_multiple_definitions and nodes:
+            if options.warn_multiple_definitions and nodes:
                 violations += 1
                 print(f"{filename}:{node.lineno}: Multiple __all__ found.")
                 for n in nodes:
@@ -161,17 +152,17 @@ def check_file(
             if not isinstance(node, Assign | AnnAssign):
                 raise TypeError("Expected __all__ to be an assignment.")
 
-            if warn_location and not is_at_top(node, module=tree):
+            if options.warn_location and not is_at_top(node, module=tree):
                 violations += 1
                 print(f"{filename}:{node.lineno}: __all__ is not at the top.")
 
             # content based checks
 
-            if warn_annotated and isinstance(node, AnnAssign):
+            if options.warn_annotated and isinstance(node, AnnAssign):
                 violations += 1
                 print(f"{filename}:{node.lineno}: __all__ is annotated.")
 
-            if warn_non_literal and not is_literal_list(node.value):
+            if options.warn_non_literal and not is_literal_list(node.value):
                 violations += 1
                 print(f"{filename}:{node.lineno}: __all__ is not a literal list.")
 
@@ -185,18 +176,20 @@ def check_file(
                 case _:
                     keys = []
 
-            if warn_duplicate_keys and (dup_keys := get_duplicate_keys(keys)):
+            if options.warn_duplicate_keys and (dup_keys := get_duplicate_keys(keys)):
                 violations += 1
                 print(f"{filename}:{node.lineno}: __all__ has duplicate {dup_keys=}.")
 
-            if warn_not_identifier and (invalid_keys := get_non_identifier_keys(keys)):
+            if options.warn_not_identifier and (
+                invalid_keys := get_non_identifier_keys(keys)
+            ):
                 violations += 1
                 print(
                     f"{filename}:{node.lineno}: "
                     f"__all__ contains non-identifier {invalid_keys=}."
                 )
 
-            if warn_private_export and (private_keys := get_private_keys(keys)):
+            if options.warn_private_export and (private_keys := get_private_keys(keys)):
                 violations += 1
                 print(
                     f"{filename}:{node.lineno}: "
@@ -206,120 +199,86 @@ def check_file(
     return violations
 
 
-def main(argv: Sequence[str] | None = None) -> None:
-    r"""Main program."""
-    parser = argparse.ArgumentParser(
-        description="Check that __all__ exists.",
-        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
-    )
-    parser.add_argument(
-        "files",
+@cli_options
+class Options:
+    r"""Check that __all__ exists."""
+
+    files: list[str] = arg(
         nargs="+",
-        type=str,
         help="One or multiple files, folders or file patterns.",
     )
-    parser.add_argument(
-        "--warn-missing",
-        action=argparse.BooleanOptionalAction,
+    warn_missing: bool = arg(
         default=True,
         help="Warn if __all__ is missing.",
     )
-    parser.add_argument(
-        "--allow-missing-empty",
-        action=argparse.BooleanOptionalAction,
+    allow_missing_empty: bool = arg(
         default=True,
         help="Allow missing __all__ if files is essentially empty.",
     )
-    parser.add_argument(
-        "--warn-non-literal",
-        action=argparse.BooleanOptionalAction,
+    warn_non_literal: bool = arg(
         default=True,
         help="Check that __all__ is a literal list of strings.",
     )
-    parser.add_argument(
-        "--warn-not-identifier",
-        action=argparse.BooleanOptionalAction,
+    warn_not_identifier: bool = arg(
         default=True,
         help="Warn if __all__ contains a value that is not a valid identifier.",
     )
-    parser.add_argument(
-        "--warn-private-export",
-        action=argparse.BooleanOptionalAction,
+    warn_private_export: bool = arg(
         default=True,
         help="Warn if __all__ exports a private identifier.",
     )
-    parser.add_argument(
-        "--warn-annotated",
-        action=argparse.BooleanOptionalAction,
+    warn_annotated: bool = arg(
         default=True,
         help="Warn if __all__ is annotated.",
     )
-    parser.add_argument(
-        "--warn-location",
-        action=argparse.BooleanOptionalAction,
+    warn_location: bool = arg(
         default=True,
         help="Warn if __all__ is not at the top of the file.",
     )
-    parser.add_argument(
-        "--warn-superfluous",
-        action=argparse.BooleanOptionalAction,
+    warn_superfluous: bool = arg(
         default=False,
         help="Warn if __all__ is superfluous.",
     )
-    parser.add_argument(
-        "--warn-multiple-definitions",
-        action=argparse.BooleanOptionalAction,
+    warn_multiple_definitions: bool = arg(
         default=True,
         help="Warn if multiple __all__ definitions are present.",
     )
-    parser.add_argument(
-        "--warn-duplicate-keys",
-        action=argparse.BooleanOptionalAction,
+    warn_duplicate_keys: bool = arg(
         default=True,
         help="Warn if __all__ contains the same key twice.",
     )
-    parser.add_argument(
-        "--ignore-executables",
-        action=argparse.BooleanOptionalAction,
+    ignore_executables: bool = arg(
         default=False,
         help=(
             "Allow missing __all__ in executable files "
             '(on Windows checks for the presence of `if __name__ == "__main__"`).'
         ),
     )
-    parser.add_argument(
-        "--debug",
-        action=argparse.BooleanOptionalAction,
+    debug: bool = arg(
         default=False,
         help="Print debug information.",
     )
-    args = parser.parse_args(argv)
 
-    if args.debug:
+
+def main(argv: Sequence[str] | None = None) -> None:
+    r"""Main program."""
+    options = parse_args(Options, argv)
+
+    if options.debug:
         logging.basicConfig(stream=sys.stdout, level=logging.DEBUG)
-        __logger__.debug("args: %s", vars(args))
+        __logger__.debug("args: %s", options)
 
     git_root = get_git_root()
 
     # apply script to all files
     violations = 0
-    for file in get_python_files(args.files):
+    for file in get_python_files(options.files):
         __logger__.debug('Checking "%s:0"', file)
         try:
             violations += check_file(
                 file,
                 filename=str(file.relative_to(git_root)),
-                allow_missing_empty=args.allow_missing_empty,
-                warn_annotated=args.warn_annotated,
-                warn_duplicate_keys=args.warn_duplicate_keys,
-                warn_location=args.warn_location,
-                warn_missing=args.warn_missing,
-                warn_multiple_definitions=args.warn_multiple_definitions,
-                warn_not_identifier=args.warn_not_identifier,
-                warn_non_literal=args.warn_non_literal,
-                warn_private_export=args.warn_private_export,
-                warn_superfluous=args.warn_superfluous,
-                ignore_executables=args.ignore_executables,
+                options=options,
             )
         except Exception as exc:
             exc.add_note(f"{file!s}:0 Checking file failed!")

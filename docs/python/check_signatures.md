@@ -17,8 +17,8 @@ AST-based linting rules for function signatures. `self` and `cls` are treated as
 
 - `--max-positional-args N`: number of allowed positional arguments, not counting `self` and `cls`. (default: `3`)
 - `--[no-]check-dunder-positional-only`: check that dunder methods use positional-only arguments. (default: `True`)
-- `--exclude-name NAME`: skip functions with this name. Can be repeated.
-- `--exclude-decorator NAME`: skip functions with this decorator, for example `jit.script`. Can be repeated.
+- `--exclude-names NAME`: skip functions with this name. Can be repeated.
+- `--exclude-decorators NAME`: skip functions with this decorator, for example `jit.script`. Can be repeated.
 - `--[no-]ignore-overloads`: skip functions decorated with `@overload`. (default: `False`)
 - `--[no-]ignore-private`: skip private functions, like `_method`. (default: `True`)
 - `--[no-]fix`: automatically fix violations of rule 3. (default: `False`)
@@ -27,5 +27,5 @@ AST-based linting rules for function signatures. `self` and `cls` are treated as
 ## Example
 
 ```toml
-{ id = "check-signatures", args = ["--max-positional-args=4", "--exclude-name=forward"] }
+{ id = "check-signatures", args = ["--max-positional-args=4", "--exclude-names=forward"] }
 ```

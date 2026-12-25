@@ -5,6 +5,7 @@ __all__ = [
     # Constants
     "ISSUE_REGEX",
     # classes
+    "Options",
     "IssueMatch",
     # Functions
     "check_file",
@@ -14,7 +15,6 @@ __all__ = [
     "main",
 ]
 
-import argparse
 import logging
 import re
 import sys
@@ -24,6 +24,7 @@ from pathlib import Path
 
 import httpx2
 
+from .parser import arg, cli_options, parse_args
 from .utils import get_github_client, get_github_json, get_python_files
 
 __logger__ = logging.getLogger(__name__)
@@ -127,64 +128,55 @@ def check_file(
     return violations
 
 
-def main(argv: Sequence[str] | None = None) -> None:
-    r"""Check if issues are closed."""
-    parser = argparse.ArgumentParser(
-        description="Check if referenced issues are closed.",
-        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
-    )
-    parser.add_argument(
-        "files",
+@cli_options
+class Options:
+    r"""Check if referenced issues are closed."""
+
+    files: list[str] = arg(
         nargs="+",
-        type=str,
         help="One or multiple files, folders or file patterns.",
     )
-    parser.add_argument(
-        "--auth",
-        type=str,
+    auth: str | None = arg(
         default=None,
+        repr=False,
         help="GitHub authentication token. Falls back to the GITHUB_TOKEN variable.",
     )
-    parser.add_argument(
-        "--ignore-comments",
-        action=argparse.BooleanOptionalAction,
+    ignore_comments: bool = arg(
         default=True,
         help="Ignore urls that point to comments on issues rather than issues themselves.",
     )
-    parser.add_argument(
-        "--prefix",
-        type=str,
+    prefix: str = arg(
         default=r"FIXME:\s*",
         help="Regular expression for the prefix of the issue.",
     )
-    parser.add_argument(
-        "--debug",
-        action=argparse.BooleanOptionalAction,
+    debug: bool = arg(
         default=False,
         help="Print debug information.",
     )
-    args = parser.parse_args(argv)
 
-    if args.debug:
+
+def main(argv: Sequence[str] | None = None) -> None:
+    r"""Check if issues are closed."""
+    options = parse_args(Options, argv)
+
+    if options.debug:
         logging.basicConfig(stream=sys.stdout, level=logging.DEBUG)
-        # do not log the token
-        options = {key: val for key, val in vars(args).items() if key != "auth"}
         __logger__.debug("args: %s", options)
 
     # find all files
-    files: list[Path] = get_python_files(args.files)
+    files: list[Path] = get_python_files(options.files)
 
     # apply script to all files
     violations = 0
-    with get_github_client(args.auth) as client:
+    with get_github_client(options.auth) as client:
         for file in files:
             __logger__.debug('Checking "%s:0"', file)
             try:
                 violations += check_file(
                     file,
                     client=client,
-                    ignore_comments=args.ignore_comments,
-                    prefix=args.prefix,
+                    ignore_comments=options.ignore_comments,
+                    prefix=options.prefix,
                 )
             except Exception as exc:
                 raise RuntimeError(f"{file!s}: Checking file failed!") from exc

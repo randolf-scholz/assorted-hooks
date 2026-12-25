@@ -17,6 +17,7 @@ __all__ = [
     "ImportName",
     "PypiName",
     # Classes
+    "Options",
     "ProjectEnvironment",
     # Functions
     "check_deps",
@@ -35,7 +36,6 @@ __all__ = [
     "yield_imports",
 ]
 
-import argparse
 import ast
 import logging
 import sys
@@ -50,7 +50,8 @@ from typing import Any, NewType, Self
 from packaging.requirements import Requirement
 from packaging.utils import NormalizedName, canonicalize_name
 
-from .project_env import add_python_argument, resolve_interpreter, run_probe
+from .parser import arg, cli_options, parse_args
+from .project_env import resolve_interpreter, run_probe
 from .utils import (
     get_canonical_names,
     get_dev_requirements_from_pyproject,
@@ -296,51 +297,44 @@ def check_pyproject(
     /,
     *,
     command: Sequence[str],
-    module_dir: str = "src/",
-    tests_dir: str | None = "tests/",
-    exclude: Sequence[str] = (),
-    known_unimported: Sequence[str] = (),
-    known_unimported_test: Sequence[str] = (),
-    known_undeclared: Sequence[str] = (),
-    known_undeclared_test: Sequence[str] = (),
-    error_on_superfluous_test_deps: bool = True,
-    error_on_undeclared_deps: bool = True,
-    error_on_undeclared_test_deps: bool = True,
-    error_on_unimported_deps: bool = True,
-    error_on_unimported_test_deps: bool = False,
-    error_on_unknown_imported: bool = True,
-    error_on_unknown_declared: bool = True,
-    error_on_unknown_test_imported: bool = True,
-    error_on_unknown_test_declared: bool = True,
+    options: Options,
 ) -> int:
     r"""Check a single file.
 
     The command must start the interpreter of the project, see `resolve_interpreter`.
     """
-    if not Path(module_dir).is_dir():
-        raise FileNotFoundError(f"{module_dir} is not a directory.")
-    if not (tests_dir is None or Path(tests_dir).is_dir()):
-        raise FileNotFoundError(f"{tests_dir} is not a directory.")
+    if not Path(options.module_dir).is_dir():
+        raise FileNotFoundError(f"{options.module_dir} is not a directory.")
+    if not (options.tests_dir is None or Path(options.tests_dir).is_dir()):
+        raise FileNotFoundError(f"{options.tests_dir} is not a directory.")
 
     with open(pyproject_file, "rb") as file:
         config = tomllib.load(file)
 
     project_name = canonicalize_name(get_name_pyproject(config))
-    testdir_name = canonicalize_name(Path(tests_dir).stem) if tests_dir else None
+    testdir_name = (
+        canonicalize_name(Path(options.tests_dir).stem) if options.tests_dir else None
+    )
     env = ProjectEnvironment.from_command(command)
 
     # check project dependencies -------------------------------------------------------
-    __logger__.debug("----- Checking MODULE DIR %s -----", module_dir)
+    __logger__.debug("----- Checking MODULE DIR %s -----", options.module_dir)
 
     excluded_subdirs = set() if testdir_name is None else {testdir_name}
-    module_imports = collect_imports(module_dir, excluded=excluded_subdirs)
+    module_imports = collect_imports(options.module_dir, excluded=excluded_subdirs)
     imported_deps = get_import_names(module_imports - env.stdlib)
     declared_deps = get_pypi_names(get_requirements_from_pyproject(config))
     local_deps = get_local_deps(config) | get_import_names(
-        get_local_modules(module_dir)
+        get_local_modules(options.module_dir)
     )
-    known_undeclared_deps = get_canonical_names([*exclude, *known_undeclared])
-    known_unimported_deps = get_canonical_names([*exclude, *known_unimported])
+    known_undeclared_deps = get_canonical_names([
+        *options.exclude,
+        *options.known_undeclared,
+    ])
+    known_unimported_deps = get_canonical_names([
+        *options.exclude,
+        *options.known_unimported,
+    ])
 
     problems = check_deps(
         env=env,
@@ -350,26 +344,28 @@ def check_pyproject(
         known_undeclared_deps=known_undeclared_deps,
         known_unimported_deps=known_unimported_deps,
         # flags
-        error_on_undeclared_deps=error_on_undeclared_deps,
-        error_on_unimported_deps=error_on_unimported_deps,
-        error_on_unknown_imported=error_on_unknown_imported,
-        error_on_unknown_declared=error_on_unknown_declared,
+        error_on_undeclared_deps=options.error_on_undeclared_deps,
+        error_on_unimported_deps=options.error_on_unimported_deps,
+        error_on_unknown_imported=options.error_on_unknown_imported,
+        error_on_unknown_declared=options.error_on_unknown_declared,
     )
     violations = report_problems(problems)
 
     # check test dependencies ----------------------------------------------------------
-    if tests_dir is None:
+    if options.tests_dir is None:
         return violations
 
     __logger__.debug("----- Checking TEST DIR %s -----", testdir_name)
 
-    imported_test_deps = get_import_names(collect_imports(tests_dir) - env.stdlib)
+    imported_test_deps = get_import_names(
+        collect_imports(options.tests_dir) - env.stdlib
+    )
     declared_test_deps = get_pypi_names(
         get_dev_requirements_from_pyproject(config, "test")
     )
 
     # check for superfluous test dependencies
-    if error_on_superfluous_test_deps:
+    if options.error_on_superfluous_test_deps:
         superfluous = (declared_test_deps & declared_deps) - {project_name}
         violations += report_problems({"superfluous dependencies": superfluous})
 
@@ -380,14 +376,14 @@ def check_pyproject(
         declared_deps=declared_test_deps | declared_deps,
         local_deps=local_deps | excluded_subdirs,
         known_undeclared_deps=known_undeclared_deps
-        | get_canonical_names(known_undeclared_test),
+        | get_canonical_names(options.known_undeclared_test),
         known_unimported_deps=known_unimported_deps
-        | get_canonical_names(known_unimported_test),
+        | get_canonical_names(options.known_unimported_test),
         # flags
-        error_on_undeclared_deps=error_on_undeclared_test_deps,
-        error_on_unimported_deps=error_on_unimported_test_deps,
-        error_on_unknown_imported=error_on_unknown_test_imported,
-        error_on_unknown_declared=error_on_unknown_test_declared,
+        error_on_undeclared_deps=options.error_on_undeclared_test_deps,
+        error_on_unimported_deps=options.error_on_unimported_test_deps,
+        error_on_unknown_imported=options.error_on_unknown_test_imported,
+        error_on_unknown_declared=options.error_on_unknown_test_declared,
     )
     # Do not repeat the problems that were already reported for the project.
     return violations + report_problems({
@@ -396,169 +392,115 @@ def check_pyproject(
     })
 
 
-def main(argv: Sequence[str] | None = None) -> None:
+@cli_options
+class Options:
     r"""Print the third-party dependencies of a module."""
-    parser = argparse.ArgumentParser(
-        description="Print the third-party dependencies of a module.",
-        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
-    )
-    parser.add_argument(
-        "pyproject_file",
-        nargs="?",
+
+    pyproject_file: str = arg(
         default="pyproject.toml",
-        type=str,
+        positional=True,
         help="The path to the pyproject.toml file.",
     )
-    add_python_argument(parser)
-    parser.add_argument(
-        "--module-dir",
+    python: str | None = arg(
+        default=None,
+        help="Python interpreter of the project (path or command name)."
+        " If omitted, uses `uv run --no-sync` for uv projects, and otherwise `.venv`.",
+    )
+    module_dir: str = arg(
         default="src/",
-        type=str,
         help="The folder of the module to check.",
     )
-    parser.add_argument(
-        "--tests-dir",
+    tests_dir: str | None = arg(
         default="tests/",
-        type=str,
         help="The path to the test directories.",
     )
-    parser.add_argument(
-        "--exclude",
-        nargs="*",
-        default=[],
-        type=str,
+    exclude: list[str] = arg(
+        default_factory=list,
         help="List of dependencies to exclude no matter what.",
     )
-    parser.add_argument(
-        "--known-unimported",
-        default=[],
-        nargs="*",
-        type=str,
+    known_unimported: list[str] = arg(
+        default_factory=list,
         help="List of used project dependencies to ignore.",
     )
-    parser.add_argument(
-        "--known-unimported-test",
-        default=[],
-        nargs="*",
-        type=str,
+    known_unimported_test: list[str] = arg(
+        default_factory=list,
         help="List of used test dependencies to ignore.",
     )
-    parser.add_argument(
-        "--known-undeclared",
-        default=[],
-        nargs="*",
-        type=str,
+    known_undeclared: list[str] = arg(
+        default_factory=list,
         help="List of undeclared project dependencies to ignore.",
     )
-    parser.add_argument(
-        "--known-undeclared-test",
-        default=[],
-        nargs="*",
-        type=str,
+    known_undeclared_test: list[str] = arg(
+        default_factory=list,
         help="List of undeclared test dependencies to ignore.",
     )
     # flags ----------------------------------------------------------------------------
-    parser.add_argument(
-        "--error-on-undeclared-deps",
-        action=argparse.BooleanOptionalAction,
+    error_on_undeclared_deps: bool = arg(
         default=True,
         help="Raise error if project dependency is undeclared.",
     )
-    parser.add_argument(
-        "--error-on-undeclared-test-deps",
-        action=argparse.BooleanOptionalAction,
+    error_on_undeclared_test_deps: bool = arg(
         default=True,
         help="Raise error if test dependency is undeclared.",
     )
-    parser.add_argument(
-        "--error-on-unimported-deps",
-        action=argparse.BooleanOptionalAction,
+    error_on_unimported_deps: bool = arg(
         default=True,
         help="Raise error if project dependency is unused.",
     )
-    parser.add_argument(
-        "--error-on-unimported-test-deps",
-        action=argparse.BooleanOptionalAction,
+    error_on_unimported_test_deps: bool = arg(
         default=False,
         help="Raise error if test dependency is unused.",
     )
-    parser.add_argument(
-        "--error-on-unknown-imported",
-        action=argparse.BooleanOptionalAction,
+    error_on_unknown_imported: bool = arg(
         default=True,
         help="Raise error if imported project dependency is missing (not installed).",
     )
-    parser.add_argument(
-        "--error-on-unknown-test-imported",
-        action=argparse.BooleanOptionalAction,
+    error_on_unknown_test_imported: bool = arg(
         default=True,
         help="Raise error if imported test dependency is missing (not installed).",
     )
-    parser.add_argument(
-        "--error-on-unknown-declared",
-        action=argparse.BooleanOptionalAction,
+    error_on_unknown_declared: bool = arg(
         default=True,
         help="Raise error if declared project dependency is missing (not installed).",
     )
-    parser.add_argument(
-        "--error-on-unknown-test-declared",
-        action=argparse.BooleanOptionalAction,
+    error_on_unknown_test_declared: bool = arg(
         default=True,
         help="Raise error if declared test dependency is not missing (not installed).",
     )
     # other
-    parser.add_argument(
-        "--error-on-superfluous-test-deps",
-        action=argparse.BooleanOptionalAction,
+    error_on_superfluous_test_deps: bool = arg(
         default=True,
         help="Raise error if test dependency is superfluous.",
     )
-    parser.add_argument(
-        "--debug",
-        action=argparse.BooleanOptionalAction,
+    debug: bool = arg(
         default=False,
         help="Print debug information.",
     )
-    parser.add_argument(
-        "--silent",
-        action=argparse.BooleanOptionalAction,
+    silent: bool = arg(
         default=False,
         help="Deprecated, has no effect: modules are no longer loaded.",
     )
-    args = parser.parse_args(argv)
 
-    if args.debug:
+
+def main(argv: Sequence[str] | None = None) -> None:
+    r"""Print the third-party dependencies of a module."""
+    options = parse_args(Options, argv)
+
+    if options.debug:
         logging.basicConfig(
             stream=sys.stdout, level=logging.DEBUG, format="%(message)s"
         )
 
     try:
         violations = check_pyproject(
-            args.pyproject_file,
+            options.pyproject_file,
             command=resolve_interpreter(
-                args.python, root=Path(args.pyproject_file).parent
+                options.python, root=Path(options.pyproject_file).parent
             ),
-            module_dir=args.module_dir,
-            tests_dir=args.tests_dir,
-            exclude=args.exclude,
-            known_unimported=args.known_unimported,
-            known_unimported_test=args.known_unimported_test,
-            known_undeclared=args.known_undeclared,
-            known_undeclared_test=args.known_undeclared_test,
-            # error selection
-            error_on_unimported_deps=args.error_on_unimported_deps,
-            error_on_unimported_test_deps=args.error_on_unimported_test_deps,
-            error_on_undeclared_deps=args.error_on_undeclared_deps,
-            error_on_undeclared_test_deps=args.error_on_undeclared_test_deps,
-            error_on_unknown_imported=args.error_on_unknown_imported,
-            error_on_unknown_declared=args.error_on_unknown_declared,
-            error_on_unknown_test_imported=args.error_on_unknown_test_imported,
-            error_on_unknown_test_declared=args.error_on_unknown_test_declared,
-            # debug
-            error_on_superfluous_test_deps=args.error_on_superfluous_test_deps,
+            options=options,
         )
     except Exception as exc:
-        exc.add_note(f"Checking file {args.pyproject_file!s} failed!")
+        exc.add_note(f"Checking file {options.pyproject_file!s} failed!")
         raise
 
     if violations:
