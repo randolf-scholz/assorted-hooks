@@ -67,7 +67,7 @@ def arg[T](
     default_factory: Callable[[], T],
     help: str,
     nargs: Literal["*", "+"] | None = ...,
-    action: Literal["append"] | None = ...,
+    action: Literal["append", "extend"] | None = ...,
     metavar: str | None = ...,
 ) -> T: ...
 @overload
@@ -165,11 +165,14 @@ def _add_field(
         parser.add_argument(name, *flags, dest=field.name, **kwargs)
 
 
-def make_parser(cls: type[DataclassInstance], /) -> ArgumentParser:
+def make_parser(
+    cls: type[DataclassInstance], /, *, allow_abbrev: bool = True
+) -> ArgumentParser:
     r"""Create the `ArgumentParser` for a class decorated with `cli_options`."""
     parser = ArgumentParser(
         description=cleandoc(cls.__doc__ or ""),
         formatter_class=ArgumentDefaultsHelpFormatter,
+        allow_abbrev=allow_abbrev,
     )
     hints = get_type_hints(cls)
     for field in dataclasses.fields(cls):
@@ -178,7 +181,8 @@ def make_parser(cls: type[DataclassInstance], /) -> ArgumentParser:
 
 
 def parse_args[T: DataclassInstance](
-    cls: type[T], argv: Sequence[str] | None = None, /
+    cls: type[T], argv: Sequence[str] | None = None, /, *, allow_abbrev: bool = True
 ) -> T:
     r"""Parse the command line arguments into an instance of `cls`."""
-    return cls(**vars(make_parser(cls).parse_args(argv)))
+    parser = make_parser(cls, allow_abbrev=allow_abbrev)
+    return cls(**vars(parser.parse_args(argv)))

@@ -243,7 +243,29 @@ def test_max_positional_args(tmp_path: Path, signature: str, count: int) -> None
     assert check_file(path, options=replace(OPTIONS, max_positional_args=4)) == 0
 
 
-def test_cli_excludes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+@pytest.mark.parametrize(
+    "args",
+    [
+        [
+            "--exclude-names",
+            "__first__",
+            "second",
+            "--exclude-decorators",
+            "jit.script",
+            "cache",
+            "--",
+        ],
+        [
+            "--exclude-names=__first__",
+            "--exclude-names=second",
+            "--exclude-decorators=jit.script",
+            "--exclude-decorators=cache",
+        ],
+    ],
+)
+def test_cli_excludes(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], args: list[str]
+) -> None:
     path = tmp_path / "example.py"
     path.write_text(
         "class Example:\n"
@@ -260,21 +282,19 @@ def test_cli_excludes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Non
 
     # The file follows the options directly, like in a pre-commit invocation.
     with pytest.raises(SystemExit):
-        main([
-            "--exclude-names",
-            "__first__",
-            "--exclude-names",
-            "second",
-            "--exclude-decorators",
-            "jit.script",
-            "--exclude-decorators",
-            "cache",
-            str(path),
-        ])
+        main([*args, str(path)])
 
     output = capsys.readouterr().out
     assert "method 'fifth'" in output
     assert "Found 1 violations." in output
+
+
+def test_cli_rejects_singular_exclude_name(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as exc_info:
+        main(["--exclude-name=forward", "example.py"])
+
+    assert exc_info.value.code == 2
+    assert "unrecognized arguments: --exclude-name=forward" in capsys.readouterr().err
 
 
 def test_cli_and_function_defaults_agree(

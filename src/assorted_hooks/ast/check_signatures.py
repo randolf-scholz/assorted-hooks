@@ -194,15 +194,17 @@ class Options:
     )
     exclude_names: list[str] = arg(
         default_factory=list,
-        action="append",
+        nargs="+",
+        action="extend",
         metavar="NAME",
-        help="Skip functions/methods with this name (for example: 'forward'). Repeatable.",
+        help="Skip functions/methods with these names. Use -- before trailing files.",
     )
     exclude_decorators: list[str] = arg(
         default_factory=list,
-        action="append",
+        nargs="+",
+        action="extend",
         metavar="NAME",
-        help="Skip functions/methods with this decorator (for example: 'jit.script'). Repeatable.",
+        help="Skip functions/methods with any of these decorators. Use -- before trailing files.",
     )
     ignore_overloads: bool = arg(
         default=False,
@@ -224,7 +226,7 @@ class Options:
 
 def main(argv: Sequence[str] | None = None) -> None:
     r"""Main program."""
-    options = parse_args(Options, argv)
+    options = parse_args(Options, argv, allow_abbrev=False)
 
     if options.debug:
         logging.basicConfig(stream=sys.stdout, level=logging.DEBUG)
