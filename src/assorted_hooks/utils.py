@@ -216,41 +216,46 @@ class FileCheck(Protocol):
 
 
 def get_python_files(
-    files_or_pattern: Iterable[str],
+    files_or_patterns: Iterable[str],
     /,
     *,
     root: Path | None = None,
     raise_notfound: bool = True,
     relative_to_root: bool = False,
 ) -> list[Path]:
-    r"""Get all python files from the given list of files or patterns."""
-    paths: list[Path] = [Path(item).absolute() for item in files_or_pattern]
+    r"""Get all python files from the given list of files, folders or glob patterns.
+
+    Folders are searched recursively for `*.py` files. Items that do not exist are used
+    as glob patterns relative to `root`, for example `src/**/test_*.py`. As in a shell,
+    a pattern is equivalent to listing all of its matches. Each file is returned once.
+    """
+    items = [Path(item) for item in files_or_patterns]
 
     # determine the root directory
     if root is None:
-        root = (
-            paths[0] if len(paths) == 1 and paths[0].is_dir() else Path.cwd().absolute()
-        )
+        root = items[0] if len(items) == 1 and items[0].is_dir() else Path.cwd()
+    root = root.absolute()
 
-    files: list[Path] = []
-    for path in paths:
-        if path.exists():
-            if path.is_file():
-                files.append(path)
-            if path.is_dir():
-                files.extend(path.glob("**/*.py"))
+    paths: list[Path] = []
+    for item in items:
+        if item.exists():
+            paths.append(item.absolute())
             continue
 
-        # else: path does not exist
-        matches = list(root.glob(path.name))
+        # NOTE: `Path.glob` only supports relative patterns.
+        base = Path(item.anchor) if item.is_absolute() else root
+        pattern = item.relative_to(item.anchor) if item.is_absolute() else item
+        matches = sorted(base.glob(str(pattern)))
         if not matches and raise_notfound:
-            raise FileNotFoundError(f"Pattern {path!r} did not match any files.")
-        files.extend(matches)
+            raise FileNotFoundError(f"Pattern {str(item)!r} did not match any files.")
+        paths.extend(matches)
 
-    if relative_to_root:
-        files = [file.relative_to(root) for file in files]
+    # Patterns can overlap, use a dict to remove duplicates while preserving the order.
+    files: dict[Path, None] = {}
+    for path in paths:
+        files |= dict.fromkeys(path.glob("**/*.py") if path.is_dir() else [path])
 
-    return files
+    return [file.relative_to(root) if relative_to_root else file for file in files]
 
 
 def get_path_relative_to_cwd(path: Path, /) -> Path:
